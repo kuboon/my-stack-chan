@@ -101,6 +101,9 @@ protocol SpeechSynthesizer {
 - 「踊って」「踊るのやめて」は `dance.start` / `dance.end` を送る。拍を見つけて
   踊るのはスタックちゃんだけでやる ([プロトコル](./protocol#踊る-))。メニューの
   「音楽に合わせて踊る」からも始められる。
+- 「…」→「ファームウェアの更新…」の「最新版で更新」は、main を CI がビルドした
+  `firmware.bin` を GitHub Releases から取ってきて書き込む
+  ([M5 ファームウェア](./m5-firmware#ファームウェアの更新-ota))。
 - STT は M5 から来た PCM を流し込む (マイクは M5 のものを使う)。
 - TTS の音声は PCM にして M5 へ送り、M5 のスピーカーで鳴らす。
   `AVSpeechSynthesizer` は `write(_:toBufferCallback:)` でバッファを受け取り、

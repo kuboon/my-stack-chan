@@ -66,17 +66,20 @@ m5/tools/flash_koeact.sh            # ポートを指定するなら m5/tools/fl
 
 ファームウェアの置き場所が 2 つあるパーティション表 (`partitions.csv`)
 になってからは、 USB なしで更新できる。iPad
-アプリの「…」→「ファームウェアの更新…」で `firmware.bin` を選ぶ。`firmware.bin`
-は GitHub Actions の m5 ワークフローの成果物 `firmware`、 または手元の `pio run`
-が作る `.pio/build/stackchan/firmware.bin`。
+アプリの「…」→「ファームウェアの更新…」で「最新版で更新」を押すと、main
+をビルドした最新の `firmware.bin` を GitHub Releases から取ってきて書き込む。
+
+ほかの版を書くときは、同じ画面で `firmware.bin` を選ぶ。GitHub Actions の m5
+ワークフローの成果物 `firmware`、 または手元の `pio run` が作る
+`.pio/build/stackchan/firmware.bin`。
 
 新しい版が 30 秒動けばそれに決まり、それより前に止まれば前の版に戻る。
 
 ### Mac から署名つきで更新する
 
 iPad アプリを通さずに、署名した `firmware.bin` を Mac から送れる
-([プロトコル](../web/server/docs/protocol.md))。最初に 1 回だけ、署名鍵を作って公開鍵を
-入れた版を USB で書く:
+([プロトコル](../web/server/docs/protocol.md))。最初に 1
+回だけ、署名鍵を作って公開鍵を 入れた版を USB で書く:
 
 ```sh
 m5/tools/ota_keygen.sh      # 鍵を ~/.config/stackchan/ota_signing.pem に作り、src/ota_pubkey.h を書く
@@ -91,7 +94,8 @@ m5/tools/ota_push.sh stackchan-ab12.local   # 署名して POST /ota/signed
 ```
 
 - `src/ota_pubkey.h` (公開鍵) はコミットしてよい。秘密鍵 (`ota_signing.pem`) は
-  コミットしない。なくすと、署名つきの更新はできなくなる (iPad アプリの OTA と USB は使える)。
+  コミットしない。なくすと、署名つきの更新はできなくなる (iPad アプリの OTA と
+  USB は使える)。
 - 鍵を作り直したら、公開鍵の入った版をもう一度 USB (か iPad の OTA) で入れる。
 
 **パーティション表を変えたときは、1 回だけ USB で書き込み、モデルも書き直す**

@@ -21,6 +21,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: m5
@@ -46,3 +48,25 @@ jobs:
           name: firmware
           path: m5/.pio/build/stackchan/firmware.bin
           if-no-files-found: error
+      # main's image as the latest GitHub Release, which the app's "GitHub の最新版で更新" fetches
+      # (web/server/docs/m5-firmware.md, "GitHub の最新版で更新"). One release per commit, tagged
+      # firmware-<short sha>; a re-run of the same commit replaces its files.
+      - name: Publish to GitHub Releases
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          short="${GITHUB_SHA::7}"
+          tag="firmware-$short"
+          cd .pio/build/stackchan
+          sha256sum firmware.bin > firmware.bin.sha256
+          subject="$(git log -1 --format=%s "$GITHUB_SHA")"
+          printf '%s\n\nmain の %s から CI が作った firmware.bin。\n\nSHA-256: `%s`\n' \
+            "$subject" "$GITHUB_SHA" "$(cut -d' ' -f1 firmware.bin.sha256)" > notes.md
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" firmware.bin firmware.bin.sha256 --clobber
+          else
+            gh release create "$tag" firmware.bin firmware.bin.sha256 \
+              --target "$GITHUB_SHA" --title "ファームウェア $short" --notes-file notes.md --latest
+          fi

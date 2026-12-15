@@ -145,6 +145,15 @@ USB ケーブルなしで、ペアリングした iPad アプリからファー�
 - 新しい版は仮に起動し、30 秒動けば確定する
   (`esp_ota_mark_app_valid_cancel_rollback`)。
   それより前に止まれば、ブートローダーが前の版に戻す。
+- main に m5 の変更が入るたびに、CI (`.github/workflows/m5.yml`) がビルドした
+  `firmware.bin` と `firmware.bin.sha256` を GitHub Release
+  `firmware-<コミットの
+  先頭 7 桁>`
+  に載せ、最新のリリースにする。アプリの「最新版で更新」は `releases/latest`
+  からそれを取り、大きさと SHA-256 を確かめてから、いつもの `ota.begin`
+  で送る。リポジトリは公開なので、トークンは要らない。 スタックちゃんの Wi-Fi
+  (インターネットなし) につないでいるときは、先にダウンロード
+  だけしておき、つないでから送る。
 - 署名つきの更新も受け付ける: 開発者が署名鍵で署名した `firmware.bin`
   なら、ペアリングの 鍵がなくても `POST /ota/signed` で書ける (Mac から
   `m5/tools/ota_push.sh`)。
