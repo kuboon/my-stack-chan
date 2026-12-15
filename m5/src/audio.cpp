@@ -32,6 +32,7 @@ int recIndex = 0;
 int recQueued = 0;
 bool listening = false;
 uint32_t listenStarted = 0;
+uint32_t listenMax = 0;  // 0: no limit
 
 size_t ringAvailable() { return (ringHead + ringSize - ringTail) % ringSize; }
 
@@ -80,11 +81,12 @@ void begin() {
     M5.Speaker.setVolume(200);
 }
 
-void startListening() {
+void startListening(uint32_t maxMs) {
     if (listening || speaking) return;
     useMic();
     listening = true;
     listenStarted = millis();
+    listenMax = maxMs;
     recIndex = 0;
     recQueued = 0;
 }
@@ -123,7 +125,7 @@ float speechLevel() { return level; }
 void update(void (*onFrame)(const int16_t*, size_t), void (*onSpeechDone)()) {
     // Recording. record() returns once the buffer is queued; with two in flight, the one queued
     // two calls ago is complete.
-    if (listening && millis() - listenStarted > config::kMaxListenMs) listening = false;
+    if (listening && listenMax && millis() - listenStarted > listenMax) listening = false;
     if (listening) {
         if (M5.Mic.record(recBuf[recIndex], config::kMicFrameSamples, config::kSampleRate)) {
             recQueued++;

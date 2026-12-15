@@ -13,8 +13,7 @@ namespace {
 int failures = 0;
 
 void check(bool ok, const char* what) {
-    std::printf("%s %s
-", ok ? "ok  " : "FAIL", what);
+    std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
     if (!ok) failures++;
 }
 
@@ -68,7 +67,6 @@ int main() {
     check(!ota_signature::hexToBytes("0011223344", out, 4, n), "more than the capacity is refused");
     check(!ota_signature::hexToBytes("", out, 4, n), "nothing is refused");
 
-    std::printf("%s
-", failures ? "FAILED" : "all passed");
+    std::printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;
 }

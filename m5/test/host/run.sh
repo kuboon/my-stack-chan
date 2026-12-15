@@ -12,3 +12,9 @@ c++ -std=c++17 -Wall -Wextra -I"$here/../../src" "$here/test_actions.cpp" "$here
 c++ -std=c++17 -Wall -Wextra -I"$here/../../src" "$here/test_ota_signature.cpp" "$here/../../src/ota_signature.cpp" \
   -lmbedcrypto -o "$out/test_ota_signature"
 "$out/test_ota_signature"
+c++ -std=c++17 -O2 -Wall -Wextra -I"$here/../../src" "$here/test_beat_tracker.cpp" "$here/../../src/beat_tracker.cpp" \
+  -o "$out/test_beat_tracker"
+"$out/test_beat_tracker"
+c++ -std=c++17 -Wall -Wextra -I"$here/../../src" "$here/test_dance_moves.cpp" "$here/../../src/dance_moves.cpp" \
+  -o "$out/test_dance_moves"
+"$out/test_dance_moves"

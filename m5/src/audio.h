@@ -4,12 +4,15 @@
 
 #include <Arduino.h>
 
+#include "config.h"
+
 namespace audio {
 
 void begin();
 
-/// Starts recording. Frames go to `onFrame` from update(), in the caller's task.
-void startListening();
+/// Starts recording. Frames go to `onFrame` from update(), in the caller's task. The recording
+/// stops by itself after `maxMs` (0: it runs until stopListening() or a speech).
+void startListening(uint32_t maxMs = config::kMaxListenMs);
 void stopListening();
 bool isListening();
 

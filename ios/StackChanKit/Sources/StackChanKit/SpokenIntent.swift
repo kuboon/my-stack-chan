@@ -8,6 +8,9 @@ import Foundation
 public enum SpokenIntent: Equatable, Sendable {
     case takePhoto
     case look(LookDirection)
+    /// Dance to the music the StackChan hears (`dance.start`).
+    case startDancing
+    case stopDancing
 
     public static func parse(_ text: String) -> SpokenIntent? {
         let t = text.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "　", with: "")
@@ -16,6 +19,15 @@ public enum SpokenIntent: Equatable, Sendable {
         let shootWords = ["撮", "とって", "とれ", "とる", "パシャ"]
         if photoWords.contains(where: t.contains), shootWords.contains(where: t.contains) {
             return .takePhoto
+        }
+
+        // "おどろいた" (surprised) is not about dancing.
+        let danceWords = ["踊", "ダンス", "おどり", "おどって", "おどろう", "おどる", "おどれ"]
+        if danceWords.contains(where: t.contains) {
+            let stopWords = ["やめ", "止め", "とめ", "ストップ", "おわり", "終わ", "おしまい"]
+            if stopWords.contains(where: t.contains) { return .stopDancing }
+            let askWords = ["踊って", "おどって", "踊ろう", "おどろう", "踊れ", "おどれ", "踊りを", "おどりを", "ダンスして", "ダンスしよう", "ダンスを"]
+            return askWords.contains(where: t.contains) ? .startDancing : nil
         }
 
         let turnWords = ["向", "むいて", "みて", "見"]

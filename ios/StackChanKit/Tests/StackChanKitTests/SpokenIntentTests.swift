@@ -15,7 +15,17 @@ import Testing
         #expect(SpokenIntent.parse(text) == .look(direction))
     }
 
-    @Test(arguments: ["こんにちは", "写真を見て", "今日は何をしたの", "左右を見て", "右って何", "上手だね"])
+    @Test(arguments: ["踊って", "おどって！", "一緒に踊ろう", "ダンスして", "踊りを見せて", "音楽に合わせて踊ってください"])
+    func startDancing(_ text: String) {
+        #expect(SpokenIntent.parse(text) == .startDancing)
+    }
+
+    @Test(arguments: ["踊るのやめて", "ダンスストップ", "もう踊らなくていいよ、おわり", "踊るの止めて"])
+    func stopDancing(_ text: String) {
+        #expect(SpokenIntent.parse(text) == .stopDancing)
+    }
+
+    @Test(arguments: ["こんにちは", "びっくりした、おどろいた", "ダンスは好き？", "写真を見て", "今日は何をしたの", "左右を見て", "右って何", "上手だね"])
     func other(_ text: String) {
         #expect(SpokenIntent.parse(text) == nil)
     }
