@@ -35,6 +35,15 @@ final class Conversation {
     @ObservationIgnored private var speechStarted = false
     @ObservationIgnored private var endOfSpeech = EndOfSpeechDetector()
     @ObservationIgnored private var endSent = false
+    /// Counts replies; a reply that was given up on (`giveUpAfter`) no longer changes anything.
+    @ObservationIgnored private var turn = 0
+    /// Waiting for the StackChan's `dance.start` after asking it to dance.
+    @ObservationIgnored private var danceAck: CheckedContinuation<Bool, Never>?
+
+    /// How long a reply may take, from the end of the recording to the end of the speech it sends.
+    private static let giveUpAfter: Duration = .seconds(60)
+    /// How long the StackChan has to answer `dance.start`. Firmware without dancing never does.
+    private static let danceAckWait: Duration = .seconds(3)
 
     init(link: DeviceLink, body: DeviceBody) {
         self.link = link
@@ -72,7 +81,9 @@ final class Conversation {
             }
         case .touch(let gesture):
             if phase == .idle, gesture == "tap" { link.send(.face(.happy)) }
-        case .danceStart: note("スタックちゃんが踊り始めました。")
+        case .danceStart:
+            resumeDanceAck(true)
+            note("スタックちゃんが踊り始めました。")
         case .danceEnd(let reason):
             switch reason {
             case "quiet": note("拍が聞こえなくなったので、スタックちゃんは踊るのをやめました。")
@@ -135,18 +146,31 @@ final class Conversation {
         }
         phase = .thinking
         link.send(.state(thinking: true))
-        Task {
+        turn += 1
+        let thisTurn = turn
+        let work = Task {
             do {
                 let text = try await transcription.value
-                await respond(to: text)
+                await respond(to: text, turn: thisTurn)
             } catch {
+                guard turn == thisTurn else { return }
                 note("聞き取れませんでした: \(error.localizedDescription)")
                 finishWithoutSpeech()
             }
         }
+        // Never stay "thinking" (with the talk button off) when a step of the reply hangs.
+        Task {
+            try? await Task.sleep(for: Self.giveUpAfter)
+            guard turn == thisTurn, phase == .thinking else { return }
+            turn += 1
+            work.cancel()
+            note("返事に時間がかかりすぎたので、やめました。もう一度話しかけてください。")
+            if speechStarted { link.send(.speakEnd) }
+            finishWithoutSpeech()
+        }
     }
 
-    private func respond(to text: String) async {
+    private func respond(to text: String, turn thisTurn: Int) async {
         guard !text.isEmpty else {
             finishWithoutSpeech()
             return
@@ -177,12 +201,14 @@ final class Conversation {
                 spoken.append(sentence)
             }
         } catch {
+            guard turn == thisTurn else { return }
             note("返事を作れませんでした: \(error.localizedDescription)")
             let sorry = "ごめんね、うまく考えられなかった。"
             await speak(sorry, expression: .sad)
             spoken.append(sorry)
         }
 
+        guard turn == thisTurn else { return }
         if !spoken.isEmpty { lines.append(Line(role: .stackchan, text: spoken.joined())) }
         if speechStarted {
             link.send(.speakEnd)
@@ -202,7 +228,9 @@ final class Conversation {
             return "\(direction.rawValue) を向いた"
         case .startDancing:
             body.dance(true)
-            return "周りの音楽に合わせて踊り始めた"
+            if await waitForDanceStart() { return "周りの音楽に合わせて踊り始めた" }
+            note("スタックちゃんが踊り始めませんでした。ファームウェアが古いのかもしれません (「…」→「ファームウェアの更新…」)。")
+            return "踊ろうとしたけれど、体が応えなかった"
         case .stopDancing:
             body.dance(false)
             return "踊るのをやめた"
@@ -223,6 +251,23 @@ final class Conversation {
         } catch {
             note("読み上げに失敗しました: \(error.localizedDescription)")
         }
+    }
+
+    /// Whether the StackChan answered `dance.start` in time.
+    private func waitForDanceStart() async -> Bool {
+        resumeDanceAck(false)
+        return await withCheckedContinuation { continuation in
+            danceAck = continuation
+            Task {
+                try? await Task.sleep(for: Self.danceAckWait)
+                self.resumeDanceAck(false)
+            }
+        }
+    }
+
+    private func resumeDanceAck(_ started: Bool) {
+        danceAck?.resume(returning: started)
+        danceAck = nil
     }
 
     private func finishWithoutSpeech() {

@@ -117,7 +117,12 @@ void stopDanceMic() {
 void updateView();
 
 void startDance() {
-    if (dance::active() || view == View::Pairing) return;
+    if (view == View::Pairing) return;
+    if (dance::active()) {
+        // The app waits for this answer to know the dance is on.
+        app_link::sendText("{\"type\":\"dance.start\"}");
+        return;
+    }
     // Talking comes first: a recording keeps going, and the dance does not start.
     if (recording || listenEndDue) return;
     if (!app_link::connected()) {
