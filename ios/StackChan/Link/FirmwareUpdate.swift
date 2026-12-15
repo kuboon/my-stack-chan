@@ -9,6 +9,10 @@ import StackChanKit
 final class FirmwareUpdate {
     enum State: Equatable {
         case idle
+        /// Fetching the latest release's firmware.bin from GitHub.
+        case downloading
+        /// Downloaded but not sent: the StackChan was not connected (its own Wi-Fi has no internet).
+        case downloaded(tag: String)
         case preparing
         case uploading(bytes: Int)
         /// Written; the StackChan restarts onto it.
@@ -19,6 +23,12 @@ final class FirmwareUpdate {
     }
 
     private(set) var state: State = .idle
+    /// The latest firmware on GitHub Releases, once `checkLatest()` has found it.
+    private(set) var latest: FirmwareRelease?
+    /// Why `checkLatest()` found none.
+    private(set) var latestError: String?
+    /// The latest release's checked image, kept until it is sent.
+    @ObservationIgnored private var downloaded: (tag: String, image: Data)?
 
     @ObservationIgnored private let link: DeviceLink
     @ObservationIgnored private var ready: CheckedContinuation<String?, Never>?
@@ -30,7 +40,7 @@ final class FirmwareUpdate {
 
     var busy: Bool {
         switch state {
-        case .preparing, .uploading, .restarting: true
+        case .downloading, .preparing, .uploading, .restarting: true
         default: false
         }
     }
@@ -41,6 +51,71 @@ final class FirmwareUpdate {
         defer { if scoped { file.stopAccessingSecurityScopedResource() } }
         guard let image = try? Data(contentsOf: file) else {
             state = .failed("ファイルを読めませんでした。")
+            return
+        }
+        await install(image)
+    }
+
+    /// Looks up the latest release that main's CI published (needs the internet).
+    func checkLatest() async {
+        latestError = nil
+        do {
+            var request = URLRequest(url: FirmwareRelease.latestURL)
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                latestError = "GitHub に最新版が見つかりませんでした。"
+                return
+            }
+            guard let release = FirmwareRelease(json: data) else {
+                latestError = "最新版に firmware.bin がありません。"
+                return
+            }
+            latest = release
+        } catch {
+            latestError = "GitHub につながりません: \(error.localizedDescription)"
+        }
+    }
+
+    /// Downloads the latest release's firmware.bin, checks it against its SHA-256, and sends it.
+    /// Without a StackChan connected it only downloads; the next call sends what it kept.
+    func installLatest() async {
+        guard let release = latest else { return }
+        if let kept = downloaded, kept.tag == release.tag {
+            guard link.isConnected else {
+                state = .downloaded(tag: kept.tag)
+                return
+            }
+            downloaded = nil
+            await install(kept.image)
+            return
+        }
+        state = .downloading
+        let image: Data
+        do {
+            let (sumData, _) = try await URLSession.shared.data(from: release.sha256.url)
+            guard let expected = FirmwareRelease.sha256(fromChecksumFile: String(decoding: sumData, as: UTF8.self)) else {
+                state = .failed("最新版の SHA-256 が読めませんでした。")
+                return
+            }
+            let (data, response) = try await URLSession.shared.data(from: release.firmware.url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                state = .failed("最新版をダウンロードできませんでした。")
+                return
+            }
+            let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            guard data.count == release.firmware.size, actual == expected else {
+                state = .failed("ダウンロードした firmware.bin が壊れていました。もう一度試してください。")
+                return
+            }
+            image = data
+        } catch {
+            state = .failed("ダウンロードできませんでした: \(error.localizedDescription)")
+            return
+        }
+        guard link.isConnected else {
+            downloaded = (release.tag, image)
+            state = .downloaded(tag: release.tag)
             return
         }
         await install(image)

@@ -203,6 +203,9 @@ LED を光らせ、口を開ける ([M5 ファームウェア](./m5-firmware#踊
     (音楽が止まった、または聞こえない)。
   - `interrupted`: 録音が始まった (アプリの `listen.start`、頭に手を置いた)。
     話すほうを先にする。
+- アプリの `dance.start` には、踊り始めたとき (もう踊っていたときも) M5 が
+  `dance.start` を返す。アプリは 3 秒待って返ってこなければ、踊れない
+  (ファームウェアが古い) と知らせる。
 - 録音の最中 (`listen.start` から `listen.end` まで) の `dance.start`
   は無視する。
 - `speak.start` が来たら、しゃべる間だけマイクを止め、`speak.done` の後に聞き

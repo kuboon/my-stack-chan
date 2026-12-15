@@ -30,8 +30,8 @@ struct ContentView: View {
                 Menu {
                     Button("スタックちゃんの Wi-Fi…") { showingWifi = true }
                         .disabled(!link.isConnected)
+                    // Open without a StackChan too: the latest firmware can be downloaded first.
                     Button("ファームウェアの更新…") { showingFirmware = true }
-                        .disabled(!link.isConnected)
                     Button("音楽に合わせて踊る") { link.send(.danceStart) }
                         .disabled(!link.isConnected)
                     Button("踊るのをやめる") { link.send(.danceEnd) }
