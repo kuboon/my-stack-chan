@@ -32,6 +32,10 @@ struct ContentView: View {
                         .disabled(!link.isConnected)
                     Button("ファームウェアの更新…") { showingFirmware = true }
                         .disabled(!link.isConnected)
+                    Button("音楽に合わせて踊る") { link.send(.danceStart) }
+                        .disabled(!link.isConnected)
+                    Button("踊るのをやめる") { link.send(.danceEnd) }
+                        .disabled(!link.isConnected)
                     Button("会話を消す", action: conversation.clear)
                     Button("この iPad のペアリングを消す", role: .destructive, action: link.forgetPairing)
                 } label: {

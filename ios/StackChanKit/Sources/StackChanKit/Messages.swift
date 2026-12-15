@@ -57,6 +57,11 @@ public enum DeviceMessage: Equatable, Sendable {
     case otaReady(token: String)
     /// How a firmware update went. On success the StackChan restarts onto it.
     case otaResult(ok: Bool, error: String?)
+    /// The StackChan started dancing to what its microphone hears.
+    case danceStart
+    /// The dance ended: "stopped" (asked to), "quiet" (no beat for a while) or "interrupted" (a
+    /// recording started).
+    case danceEnd(reason: String)
     case unknown(type: String)
 
     public init?(json: String) {
@@ -74,6 +79,8 @@ public enum DeviceMessage: Equatable, Sendable {
         case "listen.start": self = .listenStart
         case "listen.end": self = .listenEnd(heard: HeardCommand(listenEnd: object))
         case "speak.done": self = .speakDone
+        case "dance.start": self = .danceStart
+        case "dance.end": self = .danceEnd(reason: object["reason"] as? String ?? "stopped")
         case "touch": self = .touch(gesture: object["gesture"] as? String ?? "tap")
         case "photo":
             if let jpeg = (object["jpeg"] as? String).flatMap({ Data(base64Encoded: $0) }) {
@@ -202,6 +209,10 @@ public enum AppMessage: Equatable, Sendable {
     case wifiForget
     /// Announces a firmware image: its size and SHA-256 (lowercase hex). Answered by `ota.ready`.
     case otaBegin(size: Int, sha256: String)
+    /// Dance to the music the StackChan hears. Answered by `dance.start`.
+    case danceStart
+    /// Stop dancing. Answered by `dance.end`.
+    case danceEnd
 
     public var json: String {
         let object: [String: Any] = switch self {
@@ -220,6 +231,8 @@ public enum AppMessage: Equatable, Sendable {
              "password": password.base64EncodedString()]
         case .wifiForget: ["type": "wifi.forget"]
         case .otaBegin(let size, let sha256): ["type": "ota.begin", "size": size, "sha256": sha256]
+        case .danceStart: ["type": "dance.start"]
+        case .danceEnd: ["type": "dance.end"]
         }
         let data = try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
         return String(decoding: data, as: UTF8.self)

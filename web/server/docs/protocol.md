@@ -126,6 +126,8 @@ M5 → アプリ
 | `speak.done`   | 受け取った音声を鳴らし終えた                                                          |
 | `touch`        | 胴体のタッチ (`"gesture": "tap" \| "swipe_forward" \| "swipe_backward"`)              |
 | `photo`        | `photo.take` に答えて撮った写真 (「写真」を見る)                                      |
+| `dance.start`  | 踊り始めた (「踊る」を見る)                                                           |
+| `dance.end`    | 踊り終えた。`"reason": "stopped" \| "quiet" \| "interrupted"`                         |
 
 アプリ → M5
 
@@ -139,6 +141,8 @@ M5 → アプリ
 | `look`         | 首を動かす。`"yaw"` (-1.0〜1.0、正がスタックちゃんから見て右)、`"pitch"` (0.0〜1.0、大きいほど上)。この後 30 秒は M5 が自分で首を動かさない |
 | `state`        | アプリの状態を顔に出す。`"state": "idle" \| "thinking"`                                                                                     |
 | `photo.take`   | カメラで写真を撮らせる。`"size": "vga" \| "qvga"` (省略時 `vga`)。M5 は `photo` で答える                                                    |
+| `dance.start`  | 周りの音楽に合わせて踊らせる。M5 は `dance.start` で答える                                                                                  |
+| `dance.end`    | 踊りをやめさせる。M5 は `dance.end` (`"reason": "stopped"`) で答える                                                                        |
 
 ### 録音の始め方と止め方
 
@@ -181,6 +185,28 @@ M5 に KoeAct-JP のモデルが書き込まれていれば (`m5/tools/flash_koe
 
 アプリがつながっていないときも、M5 の画面をタップするか頭に手を置くと、顔を出して命令だけを聞く
 (アプリへは何も送らない)。
+
+### 踊る
+
+M5
+は自分のマイクで周りの音楽を聞き、テンポと拍を見つけて、拍に合わせて首を振り、
+LED を光らせ、口を開ける ([M5 ファームウェア](./m5-firmware#踊る-))。
+
+- 始め方: アプリの `dance.start`、または頭を前へなでる (`swipe_forward`)。踊って
+  いる間に同じように前へなでるとやめる。アプリがつながっていなくても踊る。
+- 踊っている間のマイクの音は M5 の中だけで使い、アプリへは送らない。
+- 止まり方と `dance.end` の `reason`:
+  - `stopped`: アプリの `dance.end`、画面のタップ、頭を前へなでた。
+  - `quiet`: 15 秒続けて拍が見つからなかった
+    (音楽が止まった、または聞こえない)。
+  - `interrupted`: 録音が始まった (アプリの `listen.start`、頭に手を置いた)。
+    話すほうを先にする。
+- 録音の最中 (`listen.start` から `listen.end` まで) の `dance.start`
+  は無視する。
+- `speak.start` が来たら、しゃべる間だけマイクを止め、`speak.done` の後に聞き
+  直す。踊りは続く。
+- 踊っている間、`look` は無視し、`photo.take` には `busy` を返す
+  (マイクを使っているため)。
 
 ### 写真
 

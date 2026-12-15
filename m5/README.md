@@ -107,7 +107,7 @@ NVS (ペアリングと家の Wi-Fi) は同じ場所なので消えない。
 ## テスト
 
 ```sh
-m5/test/host/run.sh   # ペアリングの暗号と、命令のピース → JSON をホストで (libmbedtls-dev が要る)
+m5/test/host/run.sh   # ペアリングの暗号、命令のピース → JSON、拍の検出、振り付けをホストで (libmbedtls-dev が要る)
 ```
 
 `test/vectors/vectors.json` は `gen_vectors.py` が作り、iPad
@@ -116,18 +116,21 @@ m5/test/host/run.sh   # ペアリングの暗号と、命令のピース → JSO
 
 ## ファイル
 
-| ファイル                | 役割                                         |
-| ----------------------- | -------------------------------------------- |
-| `src/main.cpp`          | 状態と画面の切り替え、タッチ、コマンドの処理 |
-| `src/app_link.*`        | HTTP、ペアリング、WebSocket                  |
-| `src/net.*`             | AP と家の Wi-Fi、スキャン、mDNS              |
-| `src/camera.*`          | カメラで 1 枚撮って JPEG にする              |
-| `src/pairing_crypto.*`  | ペアリングと認証の暗号 (mbedtls のみ)        |
-| `src/audio.*`           | マイクの録音、受け取った音声の再生           |
-| `src/screen.*`          | セットアップ画面とアバター                   |
-| `src/settings.*`        | NVS に保存するもの                           |
-| `src/commands.*`        | 音声の命令 (KoeAct-JP) を録音から聞き取る    |
-| `src/action_pieces.*`   | 命令のデコーダの出力 → Action JSON           |
-| `src/actions.*`         | 命令の実行 (首、表情、LED、音量、明るさ)     |
-| `lib/koeact/`           | KoeAct-JP のデコーダと前処理 (Apache-2.0)    |
-| `tools/flash_koeact.sh` | KoeAct-JP のモデルを取得して書き込む         |
+| ファイル                | 役割                                           |
+| ----------------------- | ---------------------------------------------- |
+| `src/main.cpp`          | 状態と画面の切り替え、タッチ、コマンドの処理   |
+| `src/app_link.*`        | HTTP、ペアリング、WebSocket                    |
+| `src/net.*`             | AP と家の Wi-Fi、スキャン、mDNS                |
+| `src/camera.*`          | カメラで 1 枚撮って JPEG にする                |
+| `src/pairing_crypto.*`  | ペアリングと認証の暗号 (mbedtls のみ)          |
+| `src/audio.*`           | マイクの録音、受け取った音声の再生             |
+| `src/screen.*`          | セットアップ画面とアバター                     |
+| `src/settings.*`        | NVS に保存するもの                             |
+| `src/commands.*`        | 音声の命令 (KoeAct-JP) を録音から聞き取る      |
+| `src/action_pieces.*`   | 命令のデコーダの出力 → Action JSON             |
+| `src/actions.*`         | 命令の実行 (首、表情、LED、音量、明るさ)       |
+| `src/dance.*`           | 音楽に合わせて踊る (マイク → 拍 → 首、LED、口) |
+| `src/beat_tracker.*`    | マイクの音からテンポと拍を見つける             |
+| `src/dance_moves.*`     | 拍ごとの振り付け、LED の色、口                 |
+| `lib/koeact/`           | KoeAct-JP のデコーダと前処理 (Apache-2.0)      |
+| `tools/flash_koeact.sh` | KoeAct-JP のモデルを取得して書き込む           |

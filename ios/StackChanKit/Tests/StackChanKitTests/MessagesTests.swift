@@ -13,6 +13,13 @@ import Testing
     #expect(DeviceMessage(json: "not json") == nil)
 }
 
+@Test func danceMessages() {
+    #expect(DeviceMessage(json: #"{"type":"dance.start"}"#) == .danceStart)
+    #expect(DeviceMessage(json: #"{"type":"dance.end","reason":"quiet"}"#) == .danceEnd(reason: "quiet"))
+    #expect(AppMessage.danceStart.json == #"{"type":"dance.start"}"#)
+    #expect(AppMessage.danceEnd.json == #"{"type":"dance.end"}"#)
+}
+
 @Test func parsesPhotos() {
     let json = #"{"type":"photo","width":640,"height":480,"ms":{"init":1,"warmup":2,"shot":3,"jpeg":4,"frames":[6,7]},"missed":5,"jpeg":"/9j/2Q=="}"#
     #expect(DeviceMessage(json: json) == .photo(

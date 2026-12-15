@@ -11,6 +11,7 @@
 #include "camera.h"
 #include "commands.h"
 #include "config.h"
+#include "dance.h"
 #include "net.h"
 #include "ota.h"
 #include "screen.h"
@@ -30,8 +31,14 @@ bool recording = false;            // between listen.start and the end of that r
 uint32_t headPressStarted = 0;     // when a hand was put on the head (0: not waiting for a hold)
 bool headSwiped = false;           // the touch turned out to be a swipe, not a resting hand
 bool headTalking = false;          // the recording was started by a hand on the head
+bool danceMic = false;             // the microphone is on for the dance, not for the app
 
 void sendFrame(const int16_t* samples, size_t count) {
+    // While dancing, what the microphone hears stays here.
+    if (danceMic) {
+        dance::push(samples, count);
+        return;
+    }
     app_link::sendAudio(samples, count);
     commands::push(samples, count);
 }
@@ -61,9 +68,13 @@ void sendListenEnd(const commands::Result* heard) {
     app_link::sendText(json);
 }
 
+void endDance(dance::End why);
+
 void startListening() {
     // Without an app, a recording is for spoken commands only.
     if (!app_link::connected() && !commands::ready()) return;
+    // Talking comes first: the dance ends.
+    if (dance::active()) endDance(dance::End::Interrupted);
     if (audio::isSpeaking() || audio::isListening() || listenEndDue) return;
     audio::startListening();
     commands::start();
@@ -87,11 +98,57 @@ void recordingEnded() {
 }
 
 void stopListening() {
-    if (!audio::isListening()) return;
+    // The dance's microphone is not a recording (stopDanceMic()).
+    if (danceMic || !audio::isListening()) return;
     audio::stopListening();
     // Flush the frames still in the microphone before the end marker.
     audio::update(sendFrame, speechDone);
     recordingEnded();
+}
+
+/// Stops the dance's microphone, passing on what it still holds.
+void stopDanceMic() {
+    if (!danceMic) return;
+    audio::stopListening();
+    audio::update(sendFrame, speechDone);
+    danceMic = false;
+}
+
+void updateView();
+
+void startDance() {
+    if (dance::active() || view == View::Pairing) return;
+    // Talking comes first: a recording keeps going, and the dance does not start.
+    if (recording || listenEndDue) return;
+    if (!app_link::connected()) {
+        // Without an app, the face comes up for the dance.
+        commandSessionUntil = millis() + config::kCommandSessionMs;
+        updateView();
+    }
+    dance::start();
+    app_link::sendText("{\"type\":\"dance.start\"}");
+}
+
+void endDance(dance::End why) {
+    if (!dance::active()) return;
+    stopDanceMic();
+    dance::stop();
+    app_link::sendText(String("{\"type\":\"dance.end\",\"reason\":\"") + dance::endName(why) + "\"}");
+}
+
+/// While dancing, the microphone is on whenever nothing else needs it: it goes off for a speech
+/// and comes back after it.
+void updateDance() {
+    if (!dance::active()) return;
+    if (danceMic && !audio::isListening()) danceMic = false;  // a speech took the audio
+    if (!danceMic && !audio::isSpeaking() && !audio::isListening() && !recording && !listenEndDue) {
+        audio::startListening(0);
+        danceMic = audio::isListening();
+        if (danceMic) dance::micStarted();
+    }
+    dance::update();
+    dance::End why;
+    if (dance::takeEnded(why)) endDance(why);
 }
 
 /// A spoken command the StackChan is sure of runs here; the app hears about it in listen.end.
@@ -200,17 +257,21 @@ void handleCommand(const app_link::Command& c) {
             M5StackChan.Motion.goHome(300);
             break;
         case CommandType::ClientGone:
-            audio::stopListening();
+            if (!danceMic) audio::stopListening();
+            // A dance goes on without the app, on the face.
+            if (dance::active()) commandSessionUntil = millis() + config::kCommandSessionMs;
             break;
         case CommandType::ListenStart: startListening(); break;
         case CommandType::ListenEnd: stopListening(); break;
         case CommandType::SpeakStart:
-            if (audio::isListening()) stopListening();
+            if (danceMic) stopDanceMic();  // the dance goes on after the speech
+            else if (audio::isListening()) stopListening();
             screen::setBalloon(c.text);
             break;
         case CommandType::SpeakEnd: break;
         case CommandType::Face: screen::setExpression(c.text); break;
         case CommandType::Look: {
+            if (dance::active()) break;  // the dance moves the head
             int yaw = constrain(int(c.x * 600), -600, 600);
             int pitch = constrain(int(c.y * 900), 0, 900);
             M5StackChan.Motion.move(yaw, pitch, 400);
@@ -241,6 +302,8 @@ void handleCommand(const app_link::Command& c) {
             }
             break;
         }
+        case CommandType::DanceStart: startDance(); break;
+        case CommandType::DanceEnd: endDance(dance::End::Stopped); break;
         case CommandType::WifiForget:
             settings::clearHomeWifi();
             restartAt = millis() + config::kWifiRestartDelayMs;
@@ -256,6 +319,7 @@ void handleTouch() {
     if (t.wasPressed()) pressStarted = millis();
     if (t.isPressed() && pressStarted && millis() - pressStarted > config::kUnpairHoldMs) {
         pressStarted = 0;
+        endDance(dance::End::Stopped);
         audio::stopListening();
         app_link::unpair();
         return;
@@ -267,6 +331,8 @@ void handleTouch() {
             case screen::Button::Cancel: app_link::rejectPairing(); break;
             default: break;
         }
+    } else if (view == View::Face && dance::active()) {
+        endDance(dance::End::Stopped);  // a tap on the screen stops the dance
     } else if (view == View::Face && audio::isListening()) {
         stopListening();
     } else {
@@ -293,6 +359,11 @@ void handleBodyTouch() {
     else if (ts.wasSwipedBackward()) gesture = "swipe_backward";
     // A hand that rested on the head to talk is not a tap, even if the library calls it a click.
     else if (ts.wasClicked() && !headTalking) gesture = "tap";
+    // Stroking the head forward starts the dance, and again stops it.
+    if (gesture && !strcmp(gesture, "swipe_forward")) {
+        if (dance::active()) endDance(dance::End::Stopped);
+        else startDance();
+    }
     if (!gesture || !app_link::connected()) return;
     app_link::sendText(String("{\"type\":\"touch\",\"gesture\":\"") + gesture + "\"}");
 }
@@ -323,7 +394,8 @@ void handleHeadHold() {
 
 /// Now and then, look somewhere else, as a living thing would.
 void idleMotion() {
-    if (view != View::Face || audio::isSpeaking() || audio::isListening() || actions::moving()) return;
+    if (view != View::Face || dance::active() || audio::isSpeaking() || audio::isListening() || actions::moving())
+        return;
     if (millis() - lastIdleLook < 8000 || int32_t(idleHoldUntil - millis()) > 0) return;
     lastIdleLook = millis();
     M5StackChan.Motion.move(random(-300, 301), random(100, 401), 150);
@@ -381,13 +453,14 @@ void loop() {
 
     audio::update(sendFrame, speechDone);
     if (audio::isSpeaking()) screen::setMouth(audio::speechLevel());
+    updateDance();
 
     if (recording && !audio::isListening()) recordingEnded();
     commands::Result heard;
     if (commands::poll(heard)) handleHeard(heard);
     if (listenEndDue && int32_t(millis() - listenEndDue) >= 0) sendListenEnd(nullptr);
     // Without an app, the face stays while something is going on.
-    if (commandSessionUntil && (audio::isListening() || commands::busy() || actions::moving()))
+    if (commandSessionUntil && (audio::isListening() || commands::busy() || actions::moving() || dance::active()))
         commandSessionUntil = max(commandSessionUntil, uint32_t(millis() + 2000));
     if (commandSessionUntil && !commandSession()) commandSessionUntil = 0;
 

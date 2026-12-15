@@ -31,4 +31,10 @@ final class DeviceBody: StackChanBody {
         onNote?("道具: \(direction.rawValue) を向く")
         link.send(.look(yaw: direction.yaw, pitch: direction.pitch))
     }
+
+    /// Starts or stops dancing to the music the StackChan hears (it finds the beat itself).
+    func dance(_ on: Bool) {
+        onNote?(on ? "道具: 踊る" : "道具: 踊るのをやめる")
+        link.send(on ? .danceStart : .danceEnd)
+    }
 }

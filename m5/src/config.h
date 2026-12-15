@@ -13,6 +13,20 @@ constexpr size_t kMicFrameSamples = 800;
 constexpr uint32_t kHeadHoldMs = 400;
 /// Longest a recording runs before it stops by itself.
 constexpr uint32_t kMaxListenMs = 15000;
+/// While dancing: how far ahead of a beat the beat tracker announces it, so that the head can
+/// start moving in time (a move is sent up to about 240 ms before its beat).
+constexpr uint32_t kDanceLookaheadMs = 450;
+/// While dancing: how long sound takes from the microphone to dance::push(). Raise it if the head
+/// moves after the beat, lower it if before.
+constexpr uint32_t kDanceMicLatencyMs = 80;
+/// While dancing: how long a beat's LED flash takes to fade.
+constexpr uint32_t kDanceFlashMs = 250;
+/// While dancing: the LEDs and mouth are redrawn at most this often.
+constexpr uint32_t kDanceDrawMs = 33;
+/// A dance stops by itself after this long without a beat.
+constexpr uint32_t kDanceQuietStopMs = 15000;
+/// The balloon while the dance listens for a beat.
+constexpr const char* kDanceListeningText = "♪ きいてるよ";
 /// Seconds of speech the playback buffer holds (PSRAM).
 constexpr size_t kPlaybackSeconds = 60;
 /// How long the screen must be held to forget the pairing.

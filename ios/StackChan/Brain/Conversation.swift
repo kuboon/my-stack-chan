@@ -72,6 +72,13 @@ final class Conversation {
             }
         case .touch(let gesture):
             if phase == .idle, gesture == "tap" { link.send(.face(.happy)) }
+        case .danceStart: note("スタックちゃんが踊り始めました。")
+        case .danceEnd(let reason):
+            switch reason {
+            case "quiet": note("拍が聞こえなくなったので、スタックちゃんは踊るのをやめました。")
+            case "interrupted": note("話しかけられたので、スタックちゃんは踊るのをやめました。")
+            default: note("スタックちゃんは踊るのをやめました。")
+            }
         default:
             break
         }
@@ -193,6 +200,12 @@ final class Conversation {
         case .look(let direction):
             body.look(direction)
             return "\(direction.rawValue) を向いた"
+        case .startDancing:
+            body.dance(true)
+            return "周りの音楽に合わせて踊り始めた"
+        case .stopDancing:
+            body.dance(false)
+            return "踊るのをやめた"
         }
     }
 

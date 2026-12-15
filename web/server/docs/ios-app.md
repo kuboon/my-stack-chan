@@ -98,6 +98,9 @@ protocol SpeechSynthesizer {
   protocol にまとめ、各 `ChatModel` が自分のやり方でツールにする (Foundation
   Models なら `Tool`)。ツールの結果 (撮れたかどうか) は LLM に返り、
   「撮ったよ」のような返事につながる。撮った写真は会話の欄に出す。
+- 「踊って」「踊るのやめて」は `dance.start` / `dance.end` を送る。拍を見つけて
+  踊るのはスタックちゃんだけでやる ([プロトコル](./protocol#踊る-))。メニューの
+  「音楽に合わせて踊る」からも始められる。
 - STT は M5 から来た PCM を流し込む (マイクは M5 のものを使う)。
 - TTS の音声は PCM にして M5 へ送り、M5 のスピーカーで鳴らす。
   `AVSpeechSynthesizer` は `write(_:toBufferCallback:)` でバッファを受け取り、
