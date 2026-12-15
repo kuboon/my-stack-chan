@@ -11,7 +11,8 @@
 namespace dance {
 namespace {
 
-BeatTracker tracker(config::kSampleRate, config::kDanceLookaheadMs);
+// Made on the first dance, in PSRAM (BeatTracker::make): internal RAM has no 20 KB to spare.
+BeatTracker* tracker = nullptr;
 
 bool dancing = false;
 bool ended = false;
@@ -89,7 +90,7 @@ void plan(const BeatTracker::Beat& beat) {
 }
 
 void showTempo() {
-    const uint32_t bpm = tracker.locked() ? uint32_t(tracker.bpm() + 0.5f) : 0;
+    const uint32_t bpm = tracker->locked() ? uint32_t(tracker->bpm() + 0.5f) : 0;
     if (bpm == shownBpm) return;
     // Small changes are the estimate wobbling; only show a real change.
     if (bpm && shownBpm && (bpm > shownBpm ? bpm - shownBpm : shownBpm - bpm) < 3) return;
@@ -116,7 +117,8 @@ void start() {
     light = {0, 0, 0, 0};
     mouth = 0;
     dark = true;
-    tracker.reset();
+    if (!tracker) tracker = BeatTracker::make(config::kSampleRate, config::kDanceLookaheadMs);
+    tracker->reset();
     screen::setExpression("happy");
     screen::setBalloon(config::kDanceListeningText);
 }
@@ -136,7 +138,8 @@ void stop() {
 bool active() { return dancing; }
 
 void micStarted() {
-    tracker.reset();
+    if (!tracker) return;
+    tracker->reset();
     frameSample = 0;
     frameMs = millis();
     // A gap in the sound (someone talked): the beats start over, the dance does not.
@@ -147,11 +150,11 @@ void micStarted() {
 
 void push(const int16_t* samples, size_t count) {
     if (!dancing) return;
-    tracker.push(samples, count);
+    tracker->push(samples, count);
     frameMs = millis();
-    frameSample = tracker.now();
+    frameSample = tracker->now();
     BeatTracker::Beat beat;
-    while (tracker.poll(beat)) {
+    while (tracker->poll(beat)) {
         plan(beat);
         lastBeatAt = millis();
     }
