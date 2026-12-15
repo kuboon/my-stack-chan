@@ -8,11 +8,13 @@ final class AppleSpeechRecognizer: SpeechRecognizer {
 
     enum RecognizerError: LocalizedError {
         case unsupportedLocale
+        case notInstalled
         case noAudioFormat
 
         var errorDescription: String? {
             switch self {
             case .unsupportedLocale: "この iPad では日本語の音声認識が使えません。"
+            case .notInstalled: "日本語の音声認識モデルが入っていません。インターネットにつないで「音声認識を準備」を押してください。"
             case .noAudioFormat: "音声認識に渡す音声の形式が決められません。"
             }
         }
@@ -37,7 +39,13 @@ final class AppleSpeechRecognizer: SpeechRecognizer {
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
               let converter = PCMConverter(from: PCMConverter.wireFormat, to: format)
-        else { throw RecognizerError.noAudioFormat }
+        else {
+            // Without the model there is no audio format either; then say what to do about it.
+            if await AssetInventory.status(forModules: [transcriber]) != .installed {
+                throw RecognizerError.notInstalled
+            }
+            throw RecognizerError.noAudioFormat
+        }
 
         let collector = Task {
             var text = ""
