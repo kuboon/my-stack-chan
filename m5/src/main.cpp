@@ -149,7 +149,10 @@ void updateDance() {
     if (!danceMic && !audio::isSpeaking() && !audio::isListening() && !recording && !listenEndDue) {
         audio::startListening(0);
         danceMic = audio::isListening();
-        if (danceMic) dance::micStarted();
+        if (danceMic) {
+            dance::micStarted();
+            screen::setExpression("happy");  // the speech may have changed the face
+        }
     }
     dance::update();
     dance::End why;
@@ -283,7 +286,12 @@ void handleCommand(const app_link::Command& c) {
             idleHoldUntil = millis() + config::kLookHoldMs;
             break;
         }
-        case CommandType::State: screen::setThinking(!strcmp(c.text, "thinking")); break;
+        case CommandType::State:
+            // The dance owns the face and the balloon; after a speech the app's idle would clear
+            // them.
+            if (dance::active()) break;
+            screen::setThinking(!strcmp(c.text, "thinking"));
+            break;
         case CommandType::PhotoTake: takePhoto(c.text); break;
         case CommandType::WifiScan: net::startScan(); break;
         case CommandType::WifiConnect:
