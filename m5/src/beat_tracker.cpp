@@ -2,7 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <new>
+
+#ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
+#endif
 
 namespace {
 
@@ -58,9 +64,10 @@ struct Fft {
     }
 };
 
+// In BeatTracker::allocate()'s memory, not static: 9 KB that internal RAM cannot spare.
 Fft& fft() {
-    static Fft f;
-    return f;
+    static Fft* f = new (BeatTracker::allocate(sizeof(Fft))) Fft();
+    return *f;
 }
 
 // The onsets look at bands spaced evenly on a log scale, about 50 Hz to 7 kHz, so that a kick
@@ -93,6 +100,19 @@ const Bands& bands() {
 }
 
 }  // namespace
+
+void* BeatTracker::allocate(size_t bytes) {
+#ifdef ESP_PLATFORM
+    if (void* p = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) return p;
+#endif
+    void* p = std::malloc(bytes);
+    if (!p) std::abort();
+    return p;
+}
+
+BeatTracker* BeatTracker::make(uint32_t sampleRate, uint32_t lookaheadMs) {
+    return new (allocate(sizeof(BeatTracker))) BeatTracker(sampleRate, lookaheadMs);
+}
 
 BeatTracker::BeatTracker(uint32_t sampleRate, uint32_t lookaheadMs)
     : sampleRate_(sampleRate), lookahead_(int64_t(lookaheadMs) * sampleRate / 1000) {
@@ -192,9 +212,9 @@ void BeatTracker::analyse() {
 
     const int n = int(std::min<int64_t>(kWindow, hops_));
     const int64_t first = hops_ - n;
-    static float raw[kWindow];
-    static float e[kWindow];
-    static float x[kWindow];
+    float* raw = raw_;
+    float* e = enhanced_;
+    float* x = centred_;
     for (int i = 0; i < n; i++) raw[i] = onsetAt(first + i);
     // Onsets above their neighbourhood (a quarter second each side), and those without their mean.
     double mean = 0;

@@ -26,6 +26,13 @@ public:
 
     explicit BeatTracker(uint32_t sampleRate = 16000, uint32_t lookaheadMs = 300);
 
+    /// A tracker in PSRAM on the device (it and its tables take about 20 KB, which internal RAM
+    /// cannot spare: the spoken-command model and mDNS need it at boot). Never freed.
+    static BeatTracker* make(uint32_t sampleRate, uint32_t lookaheadMs);
+
+    /// Memory for the tracker's large parts: PSRAM on the device, the heap on the host.
+    static void* allocate(size_t bytes);
+
     /// Forgets everything: the next sample is sample 0. Call when the sound had a gap.
     void reset();
 
@@ -88,6 +95,11 @@ private:
     double nextBeat_ = 0;  // samples
     int64_t lastEmitted_ = INT64_MIN;
     uint32_t index_ = 0;
+
+    // The analysis's work space.
+    float raw_[kWindow];
+    float enhanced_[kWindow];
+    float centred_[kWindow];
 
     static constexpr int kQueue = 4;
     Beat queue_[kQueue];
