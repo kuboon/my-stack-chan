@@ -33,6 +33,8 @@ final class Conversation {
     @ObservationIgnored private var audio: AsyncStream<[Int16]>.Continuation?
     @ObservationIgnored private var transcription: Task<String, Error>?
     @ObservationIgnored private var speechStarted = false
+    /// Samples sent in this reply's speech, to know how long the StackChan has to play it.
+    @ObservationIgnored private var spokenSamples = 0
     @ObservationIgnored private var endOfSpeech = EndOfSpeechDetector()
     @ObservationIgnored private var endSent = false
     /// Counts replies; a reply that was given up on (`giveUpAfter`) no longer changes anything.
@@ -44,6 +46,8 @@ final class Conversation {
     private static let giveUpAfter: Duration = .seconds(60)
     /// How long the StackChan has to answer `dance.start`. Firmware without dancing never does.
     private static let danceAckWait: Duration = .seconds(3)
+    /// How much longer than the speech itself `speak.done` may take before the app stops waiting.
+    private static let speakDoneMargin: Duration = .seconds(10)
 
     init(link: DeviceLink, body: DeviceBody) {
         self.link = link
@@ -180,6 +184,7 @@ final class Conversation {
         var parser = ReplyParser()
         var spoken: [String] = []
         speechStarted = false
+        spokenSamples = 0
         do {
             // The plain requests are done here, not left to the model's tool calls (it sometimes
             // says the tool's name instead of calling it); the model is told what happened.
@@ -213,6 +218,7 @@ final class Conversation {
         if speechStarted {
             link.send(.speakEnd)
             phase = .speaking  // until speak.done
+            waitForSpeakDone(turn: thisTurn)
         } else {
             finishWithoutSpeech()
         }
@@ -246,10 +252,22 @@ final class Conversation {
         }
         do {
             for try await samples in synthesizer.synthesize(sentence) {
+                spokenSamples += samples.count
                 link.sendAudio(PCM.data(from: samples))
             }
         } catch {
             note("読み上げに失敗しました: \(error.localizedDescription)")
+        }
+    }
+
+    /// Never stays "speaking" (with the talk button off) when `speak.done` does not come.
+    private func waitForSpeakDone(turn thisTurn: Int) {
+        let speech = Duration.seconds(Double(spokenSamples) / Double(PCM.sampleRate))
+        Task {
+            try? await Task.sleep(for: speech + Self.speakDoneMargin)
+            guard turn == thisTurn, phase == .speaking else { return }
+            note("スタックちゃんから話し終わりの知らせが来なかったので、待つのをやめました。")
+            finishWithoutSpeech()
         }
     }
 

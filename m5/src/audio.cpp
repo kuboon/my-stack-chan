@@ -1,6 +1,7 @@
 #include "audio.h"
 
 #include <M5Unified.h>
+#include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <cmath>
 
@@ -24,6 +25,9 @@ float level = 0;
 
 volatile bool speaking = false;
 volatile bool speechEnded = false;
+// When the speech last moved: PCM came in, or a chunk went to the speaker.
+volatile uint32_t lastProgress = 0;
+uint32_t speakerRefusedSince = 0;  // 0: the last chunk was taken
 
 // Recording: three rotating buffers, as M5Unified's microphone queues two at a time.
 constexpr int kRecBuffers = 3;
@@ -47,17 +51,35 @@ size_t ringRead(uint8_t* out, size_t len) {
     return n;
 }
 
+// isEnabled() only says that the pins are configured. The speaker starts itself on the first
+// playRaw() and the microphone on the first record(); these stop the other one first.
 void useSpeaker() {
-    if (M5.Mic.isEnabled()) M5.Mic.end();
-    if (!M5.Speaker.isEnabled()) M5.Speaker.begin();
+    if (M5.Mic.isRunning()) M5.Mic.end();
 }
 
 void useMic() {
-    if (M5.Speaker.isEnabled()) {
+    if (M5.Speaker.isRunning()) {
         M5.Speaker.stop();
         M5.Speaker.end();
     }
-    if (!M5.Mic.isEnabled()) M5.Mic.begin();
+}
+
+void logMemory(const char* what) {
+    log_w("audio: %s (internal free %u, largest %u)", what, unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+          unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
+}
+
+/// Ends the speech now, as if it had played to the end.
+void giveUpSpeech(void (*onSpeechDone)()) {
+    M5.Speaker.stop();
+    portENTER_CRITICAL(&ringLock);
+    ringHead = ringTail = 0;
+    portEXIT_CRITICAL(&ringLock);
+    speaking = false;
+    speechEnded = false;
+    speakerRefusedSince = 0;
+    level = 0;
+    onSpeechDone();
 }
 
 float rms(const int16_t* s, size_t n) {
@@ -105,6 +127,7 @@ void pushSpeech(const uint8_t* data, size_t len) {
         ringHead = next;
     }
     portEXIT_CRITICAL(&ringLock);
+    lastProgress = millis();
 }
 
 void beginSpeech() {
@@ -113,10 +136,15 @@ void beginSpeech() {
     ringHead = ringTail = 0;
     portEXIT_CRITICAL(&ringLock);
     speechEnded = false;
+    speakerRefusedSince = 0;
+    lastProgress = millis();
     speaking = true;
 }
 
-void endSpeech() { speechEnded = true; }
+void endSpeech() {
+    lastProgress = millis();
+    speechEnded = true;
+}
 
 bool isSpeaking() { return speaking; }
 
@@ -136,7 +164,8 @@ void update(void (*onFrame)(const int16_t*, size_t), void (*onSpeechDone)()) {
             recIndex = (recIndex + 1) % kRecBuffers;
         }
     } else if (recQueued > 0) {
-        while (M5.Mic.isRecording()) delay(1);
+        const uint32_t waitFrom = millis();
+        while (M5.Mic.isRecording() && millis() - waitFrom < 500) delay(1);
         // The last `recQueued` buffers, oldest first.
         for (int k = recQueued; k > 0; k--) {
             onFrame(recBuf[(recIndex - k + kRecBuffers) % kRecBuffers], config::kMicFrameSamples);
@@ -156,7 +185,16 @@ void update(void (*onFrame)(const int16_t*, size_t), void (*onSpeechDone)()) {
         size_t got = ringRead(reinterpret_cast<uint8_t*>(buf), std::min(avail, kPlayChunk * 2)) / 2;
         if (!got) break;
         level = std::min(1.0f, rms(buf, got) * 4.0f);
-        M5.Speaker.playRaw(buf, got, config::kSampleRate, false, 1, 0, false);
+        if (!M5.Speaker.playRaw(buf, got, config::kSampleRate, false, 1, 0, false)) {
+            // The speaker did not start. The chunk is lost; the next one tries again.
+            if (!speakerRefusedSince) {
+                speakerRefusedSince = millis();
+                logMemory("the speaker refused a chunk");
+            }
+            break;
+        }
+        speakerRefusedSince = 0;
+        lastProgress = millis();
         playIndex = (playIndex + 1) % kPlayBuffers;
     }
     if (speechEnded && ringAvailable() < 2 && M5.Speaker.isPlaying(0) == 0) {
@@ -164,8 +202,20 @@ void update(void (*onFrame)(const int16_t*, size_t), void (*onSpeechDone)()) {
         speechEnded = false;
         level = 0;
         onSpeechDone();
-    } else if (M5.Speaker.isPlaying(0) == 0) {
-        level = 0;
+        return;
+    }
+    if (M5.Speaker.isPlaying(0) == 0) level = 0;
+
+    // Never stay "speaking": the app waits for speak.done, and a dance for its microphone.
+    // lastProgress may move on in the network task meanwhile, hence the signed difference.
+    const uint32_t now = millis();
+    const int32_t still = int32_t(now - lastProgress);
+    if (speakerRefusedSince && now - speakerRefusedSince > config::kSpeakerRetryMs) {
+        logMemory("gave up a speech: the speaker does not start");
+        giveUpSpeech(onSpeechDone);
+    } else if (still > int32_t(speechEnded ? config::kSpeechStallMs : config::kSpeechWaitMs)) {
+        logMemory(speechEnded ? "gave up a speech: playback stopped moving" : "gave up a speech: no PCM came");
+        giveUpSpeech(onSpeechDone);
     }
 }
 

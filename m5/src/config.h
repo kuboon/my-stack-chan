@@ -29,6 +29,13 @@ constexpr uint32_t kDanceQuietStopMs = 15000;
 constexpr const char* kDanceListeningText = "♪ きいてるよ";
 /// Seconds of speech the playback buffer holds (PSRAM).
 constexpr size_t kPlaybackSeconds = 60;
+/// After speak.end: a speech whose playback has not moved for this long is given up, so that
+/// speak.done still goes out (and a dance gets its microphone back).
+constexpr uint32_t kSpeechStallMs = 3000;
+/// Before speak.end: how long a speech waits for more PCM from the app before it is given up.
+constexpr uint32_t kSpeechWaitMs = 30000;
+/// How long playback keeps trying when the speaker refuses a chunk.
+constexpr uint32_t kSpeakerRetryMs = 1000;
 /// How long the screen must be held to forget the pairing.
 constexpr uint32_t kUnpairHoldMs = 10000;
 /// How long a pairing waits for the touch that approves it.
