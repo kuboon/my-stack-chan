@@ -10,7 +10,8 @@
 - AP `stackchan-XXXX` を立て、Wi-Fi の QR コードとパスワードを画面に出す
 - iPad アプリとペアリング (X25519 + 6 桁の確認コードを画面で承認)。共有鍵は NVS
 - 認証した WebSocket で、マイクの音を iPad へ送り、iPad から来た音声を鳴らす
-- アプリから文だけを受け取り、自分の声 (mame-tts-esp32) でしゃべる
+- アプリから文だけを受け取り、自分の声 (mame-tts-esp32、声は kome-tts)
+  でしゃべる
 - アバター (表情・口パク・吹き出し)、首のサーボ、胴体のタッチ
 - 画面タップで録音開始/停止、画面 10 秒長押しでペアリング解除
 - アプリから `photo.take` でカメラ (GC0308) で撮り、JPEG で返す
@@ -121,24 +122,25 @@ m5/test/host/run.sh   # ペアリングの暗号、命令のピース → JSON�
 
 ## ファイル
 
-| ファイル                | 役割                                           |
-| ----------------------- | ---------------------------------------------- |
-| `src/main.cpp`          | 状態と画面の切り替え、タッチ、コマンドの処理   |
-| `src/app_link.*`        | HTTP、ペアリング、WebSocket                    |
-| `src/net.*`             | AP と家の Wi-Fi、スキャン、mDNS                |
-| `src/camera.*`          | カメラで 1 枚撮って JPEG にする                |
-| `src/pairing_crypto.*`  | ペアリングと認証の暗号 (mbedtls のみ)          |
-| `src/audio.*`           | マイクの録音、受け取った音声の再生             |
-| `src/tts.*`             | 自分の声を作る (mame-tts-esp32)                |
-| `src/pace.h`            | 作りかけの文をいつ鳴らし始めるか               |
-| `src/screen.*`          | セットアップ画面とアバター                     |
-| `src/settings.*`        | NVS に保存するもの                             |
-| `src/commands.*`        | 音声の命令 (KoeAct-JP) を録音から聞き取る      |
-| `src/action_pieces.*`   | 命令のデコーダの出力 → Action JSON             |
-| `src/actions.*`         | 命令の実行 (首、表情、LED、音量、明るさ)       |
-| `src/dance.*`           | 音楽に合わせて踊る (マイク → 拍 → 首、LED、口) |
-| `src/beat_tracker.*`    | マイクの音からテンポと拍を見つける             |
-| `src/dance_moves.*`     | 拍ごとの振り付け、LED の色、口                 |
-| `lib/koeact/`           | KoeAct-JP のデコーダと前処理 (Apache-2.0)      |
-| `lib/mame-tts-esp32/`   | 日本語の音声合成とモデル (Apache-2.0)          |
-| `tools/flash_koeact.sh` | KoeAct-JP のモデルを取得して書き込む           |
+| ファイル                      | 役割                                           |
+| ----------------------------- | ---------------------------------------------- |
+| `src/main.cpp`                | 状態と画面の切り替え、タッチ、コマンドの処理   |
+| `src/app_link.*`              | HTTP、ペアリング、WebSocket                    |
+| `src/net.*`                   | AP と家の Wi-Fi、スキャン、mDNS                |
+| `src/camera.*`                | カメラで 1 枚撮って JPEG にする                |
+| `src/pairing_crypto.*`        | ペアリングと認証の暗号 (mbedtls のみ)          |
+| `src/audio.*`                 | マイクの録音、受け取った音声の再生             |
+| `src/tts.*`                   | 自分の声を作る (mame-tts-esp32)                |
+| `src/pace.h`                  | 作りかけの文をいつ鳴らし始めるか               |
+| `src/screen.*`                | セットアップ画面とアバター                     |
+| `src/settings.*`              | NVS に保存するもの                             |
+| `src/commands.*`              | 音声の命令 (KoeAct-JP) を録音から聞き取る      |
+| `src/action_pieces.*`         | 命令のデコーダの出力 → Action JSON             |
+| `src/actions.*`               | 命令の実行 (首、表情、LED、音量、明るさ)       |
+| `src/dance.*`                 | 音楽に合わせて踊る (マイク → 拍 → 首、LED、口) |
+| `src/beat_tracker.*`          | マイクの音からテンポと拍を見つける             |
+| `src/dance_moves.*`           | 拍ごとの振り付け、LED の色、口                 |
+| `lib/koeact/`                 | KoeAct-JP のデコーダと前処理 (Apache-2.0)      |
+| `lib/mame-tts-esp32/`         | 日本語の音声合成とモデル (Apache-2.0)          |
+| `tools/flash_koeact.sh`       | KoeAct-JP のモデルを取得して書き込む           |
+| `tools/convert_kome_voice.py` | kome-tts の声を mame-tts-esp32 の形にする      |

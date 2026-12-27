@@ -135,6 +135,7 @@ void speak(uint32_t mySession, const char* text) {
     options.voice = config::kTtsVoice;
     options.pitch = config::kTtsPitch;
     options.speed = config::kTtsSpeed;
+    options.english_as_kana = true;  // the voice (kome-tts) has no sounds of English
     Sentence s;
     s.session = mySession;
     s.yielded = from;

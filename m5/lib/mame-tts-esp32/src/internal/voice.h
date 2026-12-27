@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Changed in my-stack-chan: voices narrower than a row of parameters, and with padded columns (kome-tts).
 // Acoustic model (chibi-tts-looped-cnn): phoneme ids and pitch marks to 24 kHz samples.
 #pragma once
 #include "cnn.h"
@@ -44,7 +45,7 @@ constexpr int kSymbols = 93, kVoices = 4;
 
 class VoiceModel {
  public:
-  explicit VoiceModel(Heap &h) : encoder_(h), decoder_(h), vocoder_(h), pending_(h, Mem::Fast), frames_(h, Mem::Fast), tables_(h, Mem::Fast) {}
+  explicit VoiceModel(Heap &h) : encoder_(h), decoder_(h), vocoder_(h), pending_(h, Mem::Fast), frames_(h, Mem::Fast), tables_(h, Mem::Fast), params_(h, Mem::Fast) {}
   bool load(const void *data, size_t size);
   bool prepare(Scratch &s);  // allocates; nothing to do if that is done
   void release();
@@ -59,13 +60,13 @@ class VoiceModel {
   bool decoded(Run &r, float *h, int n);
   bool emit(Run &r, const float *x, int n);
   static constexpr int kChunk = 16;
-  int d_ = 0;
+  int d_ = 0, real_ = 0;  // real_: the columns that hold numbers, the rest is padding
   CnnSpec enc_, dec_;
   Packed tok_, pit_, dur_, out_;
   const uint8_t *v1_ = nullptr, *v2_ = nullptr, *pos_ = nullptr, *durb_ = nullptr, *outb_ = nullptr, *mean_ = nullptr, *std_ = nullptr;
   CnnStream encoder_, decoder_;
   Vocoder vocoder_;
-  Vec<float> pending_, frames_, tables_;
+  Vec<float> pending_, frames_, tables_, params_;
 };
 
 bool load_stack(const Tensors &t, const char *prefix, int d, int ex, int blocks, int loops, int bits, CnnSpec &s);

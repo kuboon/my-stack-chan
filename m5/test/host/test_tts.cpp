@@ -43,6 +43,12 @@ int main() {
     o.voice = config::kTtsVoice;
     o.pitch = config::kTtsPitch;
     o.speed = config::kTtsSpeed;
+    o.english_as_kana = true;
+    int highest = 0;  // the voice knows the 56 symbols of Japanese
+    o.user = &highest;
+    o.on_sentence = [](void* user, const mame_tts_sentence_t* s) {
+        for (size_t i = 0; i < s->count; i++) *static_cast<int*>(user) = std::max(*static_cast<int*>(user), int(s->ids[i]));
+    };
     std::vector<int16_t> pcm;
     CHECK(mame_tts_speak(t, "こんにちは！ぼくはスタックちゃん。", &o, collect, &pcm) == MAME_TTS_OK);
     const double seconds = double(pcm.size()) / MAME_TTS_SAMPLE_RATE;
@@ -50,6 +56,8 @@ int main() {
     for (int16_t s : pcm) peak = std::max(peak, std::abs(int(s)));
     CHECK(seconds > 1.5 && seconds < 5);
     CHECK(peak > 3000);
+    CHECK(mame_tts_speak(t, "Hello! How are you? iPadでYouTubeを見る。", &o, collect, &pcm) == MAME_TTS_OK);
+    CHECK(highest > 0 && highest < 56);
     // Symbols only: nothing to say, which the firmware does not take for a failure.
     CHECK(mame_tts_speak(t, "……", &o, collect, &pcm) != MAME_TTS_ERR_MEMORY);
     std::printf("tts: ok (%.2f s, peak %d, %s)\n", seconds, peak, kana);

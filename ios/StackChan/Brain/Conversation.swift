@@ -23,13 +23,13 @@ final class Conversation {
     enum Voice: String, CaseIterable {
         /// Made on the iPad (`synthesizer`) and streamed.
         case ipad
-        /// Made on the StackChan from the text (mame-tts).
+        /// Made on the StackChan from the text (kome-tts's voice in mame-tts).
         case stackchan
 
         var label: String {
             switch self {
             case .ipad: "iPad の声"
-            case .stackchan: "スタックちゃんの声 (mame-tts)"
+            case .stackchan: "スタックちゃんの声 (kome-tts)"
             }
         }
     }

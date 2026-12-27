@@ -225,20 +225,24 @@ revision から取得し、SHA-256
 - 音声合成: [mame-tts-esp32](https://github.com/kyoro/mame-tts-esp32) 1.0.0
   (Apache-2.0。mame-tts の非公式の移植)。漢字かな交じり文をそのまま読む。24
   kHz。
-- 声: `config::kTtsVoice` (既定は女性の mio)、高さ `kTtsPitch` (+3 半音)、速さ
-  `kTtsSpeed`。読み間違える言葉は `m5/src/tts.cpp` の `kWords` に足す。
+- 声のモデル: [kome-tts](https://github.com/satoru-net/kome-tts)
+  (Apache-2.0、試作版) の 30KB のもの。mame-tts の声 (202KB) より軽い代わりに、
+  女性の声 mio だけで、英語はカタカナ読みになる。
+- 高さは `config::kTtsPitch` (+3 半音)、速さは `kTtsSpeed`。読み間違える言葉は
+  `m5/src/tts.cpp` の `kWords` に足す。
 - アプリで「iPad の声」と「スタックちゃんの声」を選べる。既定は iPad の声。
-- 容量: モデル 562KB とコードはファームウェアに入る (Wi-Fi の更新だけで
+- 容量: モデル 405KB とコードはファームウェアに入る (Wi-Fi の更新だけで
   使えるように、別のパーティションにはしない)。
-- メモリ: 合成の作業領域は最大で約 260KB。全部を内部 RAM に置くと Wi-Fi
+- メモリ: 合成の作業領域は最大で約 220KB。全部を内部 RAM に置くと Wi-Fi
   やスピーカーの分が無くなるので、内部 RAM は 48KB を必ず残し、入らない分は
   PSRAM に置く (上流からの変更点は
   `m5/lib/mame-tts-esp32/README.md`)。使うのは声を
   作る間だけで、作り終えたらすぐ返す (カメラも PSRAM を使うため)。
-- PSRAM に 1.2MB
+- PSRAM に 1MB
   以上空きがあれば、モデルもその間だけ写して速く読む。なければフラッシュから読む。
 - 速さ: 上流の計測では S3 で 1 秒の声に 0.54〜0.66 秒 (作業領域が内部 RAM
-  にあるとき)。PSRAM に置くと遅くなるので、間に合わないときは文を最後まで
+  にあるとき、mame-tts の声で)。kome-tts の声は計算が少ないが、S3
+  では測っていない。PSRAM に置くと遅くなるので、間に合わないときは文を最後まで
   作ってから鳴らす
   (`m5/src/pace.h`)。文の途中で途切れない代わりに、しゃべり出しが 遅くなる。
 - 起動の最後に一度エンジンを作って捨て、使えるかどうかを確かめる。だめなら
@@ -252,8 +256,9 @@ revision から取得し、SHA-256
 | 実行する部分       | `m5/src/tts.*` (専用のタスク、スタックは PSRAM)         |
 | 鳴らし始める判断   | `m5/src/pace.h`                                         |
 
-ファームウェアを配るときは mame-tts-esp32 と KoeAct-JP のライセンス表示を
-一緒に渡す。CI がリリースに `third-party-licenses.txt` として付ける。
+ファームウェアを配るときは mame-tts-esp32 (kome-tts の声の分も `NOTICE` にある)
+と KoeAct-JP のライセンス表示を 一緒に渡す。CI がリリースに
+`third-party-licenses.txt` として付ける。
 
 ## 踊る
 

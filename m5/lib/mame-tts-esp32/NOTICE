@@ -29,6 +29,21 @@ The rest of this file repeats, in translation, the notices of mame-tts that conc
 the parts used here. "mame-tts" below means the original project.
 
 ----------------------------------------------------------------------
+kome-tts
+https://github.com/satoru-net/kome-tts
+Author: satoru.net
+Apache License 2.0 (same text as LICENSE)
+
+Added in my-stack-chan (https://github.com/kuboon/my-stack-chan); not part of
+mame-tts-esp32. src/models/kome-voice-30kb.inc is voice/micro/voice-30kb.lzma of
+kome-tts, commit 69fe82de1f8bbc23db186588e25ec52c576cafe0, repacked by
+m5/tools/convert_kome_voice.py: weights of 3 bits are stored in 4, and rows are filled
+up with zeros. It takes the place of mame-tts's chibi-tts-looped-cnn.bin, which is not
+included. According to its NOTICE it is a small model trained to imitate the voice mio
+of chibi-tts, in the form of mame-tts's voice model. kome-tts is an unofficial
+derivative of mame-tts and chibi-tts, not made or endorsed by their authors.
+
+----------------------------------------------------------------------
 chibi-tts
 https://github.com/simulacra-inc/chibi-tts
 Copyright 2026 Sakasegawa

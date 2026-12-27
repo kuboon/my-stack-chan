@@ -34,7 +34,7 @@ public struct HeardCommand: Equatable, Sendable {
     }
 }
 
-/// How a speech in the StackChan's own voice (mame-tts) went, sent with `speak.done`.
+/// How a speech in the StackChan's own voice (kome-tts) went, sent with `speak.done`.
 public struct OwnVoiceReport: Equatable, Sendable {
     /// Why a sentence could not be spoken, such as "out of memory".
     public var error: String?

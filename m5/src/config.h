@@ -37,14 +37,14 @@ constexpr size_t kPlaybackSeconds = 60;
 constexpr uint32_t kSpeechStallMs = 3000;
 /// Before speak.end: how long a speech waits for more PCM from the app before it is given up.
 constexpr uint32_t kSpeechWaitMs = 30000;
-/// The StackChan's own voice (tts.*): a mame_tts_voice_t (0 yamato, 1 mio, 2 heart, 3 michael), its
-/// pitch in semitones and its speed.
+/// The StackChan's own voice (tts.*): a mame_tts_voice_t (the model in the firmware, kome-tts's, has
+/// learned only 1, mio), its pitch in semitones and its speed.
 constexpr int kTtsVoice = 1;
 constexpr float kTtsPitch = 3.0f;
 constexpr float kTtsSpeed = 1.0f;
-/// The voice's models (562 KB) are copied to PSRAM while it speaks if this much is free there: the
-/// copy, the engine's buffers (about 260 KB), and some for the others.
-constexpr size_t kTtsModelCopyMinFree = 1200 * 1024;
+/// The voice's models (405 KB) are copied to PSRAM while it speaks if this much is free there: the
+/// copy, the engine's buffers (about 220 KB), and some for the others.
+constexpr size_t kTtsModelCopyMinFree = 1000 * 1024;
 /// How long the voice's engine stays when the end of its speech does not come.
 constexpr uint32_t kTtsKeepMs = 10000;
 /// How long playback keeps trying when the speaker refuses a chunk.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Changed in my-stack-chan: voices narrower than a row of parameters, and with padded columns (kome-tts).
 #include "optimize.h"
 #include "voice.h"
 #include <algorithm>
@@ -43,6 +44,8 @@ bool VoiceModel::load(const void *data, size_t size) {
   if (!t.open(data, size)) return false;
   const int d = d_ = t.cfg("d"), ex = t.cfg("ex");
   if (d < 8 || t.cfg("wbits") != 4) return false;
+  real_ = t.cfg("real");
+  if (real_ < 1 || real_ > d) real_ = d;
   if (!load_stack(t, "enc", d, ex, t.cfg("eb"), t.cfg("el"), 4, enc_) || !load_stack(t, "dec", d, ex, t.cfg("db"), t.cfg("dl"), 4, dec_)) return false;
   v1_ = t.half("v1", kVoices * d); v2_ = t.half("v2", kVoices * d); pos_ = t.half("pos", 4 * d); durb_ = t.half("durb", 2);
   outb_ = t.half("outb", kParams); mean_ = t.half("mean", kParams); std_ = t.half("std", kParams);
@@ -50,12 +53,13 @@ bool VoiceModel::load(const void *data, size_t size) {
          t.packed("out", d, kParams, 4, true, out_) && v1_ && v2_ && pos_ && durb_ && outb_ && mean_ && std_;
 }
 
-void VoiceModel::release() { encoder_.release(); decoder_.release(); vocoder_.release(); pending_.free(); frames_.free(); tables_.free(); }
+void VoiceModel::release() { encoder_.release(); decoder_.release(); vocoder_.release(); pending_.free(); frames_.free(); tables_.free(); params_.free(); }
 
 bool VoiceModel::prepare(Scratch &s) {
   const int d = d_;
   if (!s.fit(enc_, kChunk) || !s.fit(dec_, kChunk) || !encoder_.init(enc_, kChunk) || !decoder_.init(dec_, kChunk) || !vocoder_.init()) return false;
   if (!pending_.exact((size_t)kChunk * d) || !frames_.exact((size_t)kChunk * d) || !tables_.exact(5 * d + 3 * kParams)) return false;
+  if (d < kParams && !params_.exact((size_t)kChunk * kParams)) return false;
   float *p = tables_.data() + d;
   for (int i = 0; i < 4 * d; i++) *p++ = half_at(pos_, i);
   for (const uint8_t *q : {outb_, std_, mean_}) for (int i = 0; i < kParams; i++) *p++ = half_at(q, i);
@@ -80,6 +84,7 @@ void VoiceModel::embed(const Sequence &in, int from, int n, int voice, float *ou
     for (int j = 0; j < d; j++) out[j] = half_at(v1_, (size_t)voice * d + j);
     add_row(tok_, in.ids[from + i], out);
     add_row(pit_, in.pitch[from + i], out);
+    for (int j = real_; j < d; j++) out[j] = 0;
     normalize(out, out, d, nullptr, nullptr);
   }
 }
@@ -107,10 +112,12 @@ bool VoiceModel::decoded(Run &r, float *h, int n) {
   const float *outb = tables_.data() + 5 * d, *std = outb + kParams, *mean = std + kParams;
   for (int i = 0; i < n; i++) r.s.scale[i] = quantize(h + (size_t)i * d, r.s.q.data() + (size_t)i * d, d);
   // h is no longer needed, and a row of parameters is shorter than a row of h.
-  multiply(r.s.q.data(), r.s.scale, n, out_, r.s.tile[0], h, d, false, false);
+  const int step = d < kParams ? kParams : d;
+  if (d < kParams) h = params_.data();  // narrower than a row of parameters
+  multiply(r.s.q.data(), r.s.scale, n, out_, r.s.tile[0], h, step, false, false);
   bool go = true;
   for (int i = 0; i < n && go; i++) {
-    float *v = h + (size_t)i * d;
+    float *v = h + (size_t)i * step;
     for (int j = 0; j < kParams; j++) v[j] = (v[j] + outb[j]) * std[j] + mean[j];
     if (r.probe) r.probe->frame(r.probe->self, v);
     const float mid = kMiddle[r.o.voice];
