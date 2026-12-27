@@ -34,15 +34,49 @@ public struct HeardCommand: Equatable, Sendable {
     }
 }
 
+/// How a speech in the StackChan's own voice (mame-tts) went, sent with `speak.done`.
+public struct OwnVoiceReport: Equatable, Sendable {
+    /// Why a sentence could not be spoken, such as "out of memory".
+    public var error: String?
+    /// From the first `say` to the first sound that was made.
+    public var firstMs: Int
+    /// The length of the speech, and how long making it took.
+    public var audioMs: Int
+    public var synthMs: Int
+    /// The least internal RAM that was free meanwhile, in bytes.
+    public var internalMin: Int
+
+    public init(error: String? = nil, firstMs: Int, audioMs: Int, synthMs: Int, internalMin: Int) {
+        self.error = error
+        self.firstMs = firstMs
+        self.audioMs = audioMs
+        self.synthMs = synthMs
+        self.internalMin = internalMin
+    }
+
+    init?(speakDone object: [String: Any]) {
+        guard let say = object["say"] as? [String: Any] else { return nil }
+        self.init(
+            error: say["error"] as? String,
+            firstMs: say["first_ms"] as? Int ?? 0,
+            audioMs: say["audio_ms"] as? Int ?? 0,
+            synthMs: say["synth_ms"] as? Int ?? 0,
+            internalMin: say["internal_min"] as? Int ?? 0
+        )
+    }
+}
+
 /// A text message from the device (web/server/docs/protocol.md).
 public enum DeviceMessage: Equatable, Sendable {
     case hello(nonce: Data)
-    case ready(name: String)
+    /// `canSay`: the StackChan can speak text in its own voice (`say`). Older firmware cannot.
+    case ready(name: String, canSay: Bool)
     case listenStart
     /// The recording is over. `heard` is what the StackChan made of it itself (KoeAct-JP), when
     /// it has the model.
     case listenEnd(heard: HeardCommand?)
-    case speakDone
+    /// The speech has been played. `own` comes when it was in the StackChan's own voice.
+    case speakDone(own: OwnVoiceReport?)
     case touch(gesture: String)
     /// A photo the camera took for `photo.take`, as JPEG, with where the time went.
     case photo(jpeg: Data, width: Int, height: Int, timing: PhotoTiming)
@@ -73,12 +107,12 @@ public enum DeviceMessage: Equatable, Sendable {
         case "hello":
             guard let nonce = (object["nonce"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return nil }
             self = .hello(nonce: nonce)
-        case "ready": self = .ready(name: object["name"] as? String ?? "")
+        case "ready": self = .ready(name: object["name"] as? String ?? "", canSay: object["say"] as? Bool ?? false)
         case "ota.ready": self = .otaReady(token: object["token"] as? String ?? "")
         case "ota.result": self = .otaResult(ok: object["ok"] as? Bool ?? false, error: object["error"] as? String)
         case "listen.start": self = .listenStart
         case "listen.end": self = .listenEnd(heard: HeardCommand(listenEnd: object))
-        case "speak.done": self = .speakDone
+        case "speak.done": self = .speakDone(own: OwnVoiceReport(speakDone: object))
         case "dance.start": self = .danceStart
         case "dance.end": self = .danceEnd(reason: object["reason"] as? String ?? "stopped")
         case "touch": self = .touch(gesture: object["gesture"] as? String ?? "tap")
@@ -197,7 +231,10 @@ public enum AppMessage: Equatable, Sendable {
     case auth(mac: Data)
     case listenStart
     case listenEnd
-    case speakStart(text: String)
+    /// Opens a speech, with what to show in the balloon. PCM follows, or `say` when `ownVoice`.
+    case speakStart(text: String, ownVoice: Bool)
+    /// A sentence for the StackChan to speak in its own voice.
+    case say(text: String)
     case speakEnd
     case face(FaceExpression)
     case look(yaw: Double, pitch: Double)
@@ -219,7 +256,9 @@ public enum AppMessage: Equatable, Sendable {
         case .auth(let mac): ["type": "auth", "mac": mac.base64EncodedString()]
         case .listenStart: ["type": "listen.start"]
         case .listenEnd: ["type": "listen.end"]
-        case .speakStart(let text): ["type": "speak.start", "text": text]
+        case .speakStart(let text, let ownVoice):
+            ownVoice ? ["type": "speak.start", "text": text, "voice": "device"] : ["type": "speak.start", "text": text]
+        case .say(let text): ["type": "say", "text": text]
         case .speakEnd: ["type": "speak.end"]
         case .face(let e): ["type": "face", "expression": e.rawValue]
         case .look(let yaw, let pitch): ["type": "look", "yaw": yaw, "pitch": pitch]

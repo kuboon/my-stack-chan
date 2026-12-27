@@ -16,10 +16,14 @@ void startListening(uint32_t maxMs = config::kMaxListenMs);
 void stopListening();
 bool isListening();
 
-/// Appends speech PCM (16 kHz, 16-bit little-endian, mono). Safe from any task.
-void pushSpeech(const uint8_t* data, size_t len);
+/// Appends speech PCM (16-bit little-endian, mono, at the speech's rate). Safe from any task.
+/// Returns how many bytes there was room for; the rest is dropped.
+size_t pushSpeech(const uint8_t* data, size_t len);
 /// Starts a speech: drops anything left over and switches to the speaker.
-void beginSpeech();
+void beginSpeech(uint32_t sampleRate = config::kSampleRate);
+/// While held, playback that has run dry does not start again: for a voice that is made while it
+/// plays, and may be made slower than that (tts.*). A new speech and endSpeech() release it.
+void holdSpeech(bool hold);
 /// No more PCM will come for this speech.
 void endSpeech();
 bool isSpeaking();

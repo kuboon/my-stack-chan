@@ -20,6 +20,20 @@ import Testing
     #expect(AppMessage.danceEnd.json == #"{"type":"dance.end"}"#)
 }
 
+@Test func ownVoiceMessages() {
+    #expect(DeviceMessage(json: #"{"type":"ready","name":"stackchan-1A2B"}"#) == .ready(name: "stackchan-1A2B", canSay: false))
+    #expect(DeviceMessage(json: #"{"type":"ready","name":"stackchan-1A2B","say":true}"#)
+        == .ready(name: "stackchan-1A2B", canSay: true))
+    #expect(DeviceMessage(json: #"{"type":"speak.done"}"#) == .speakDone(own: nil))
+    #expect(DeviceMessage(json: #"{"type":"speak.done","say":{"first_ms":400,"audio_ms":2000,"synth_ms":1500,"internal_min":50000,"models":"flash"}}"#)
+        == .speakDone(own: OwnVoiceReport(firstMs: 400, audioMs: 2000, synthMs: 1500, internalMin: 50000)))
+    #expect(DeviceMessage(json: #"{"type":"speak.done","say":{"error":"out of memory"}}"#)
+        == .speakDone(own: OwnVoiceReport(error: "out of memory", firstMs: 0, audioMs: 0, synthMs: 0, internalMin: 0)))
+    #expect(AppMessage.speakStart(text: "はい", ownVoice: false).json == #"{"text":"はい","type":"speak.start"}"#)
+    #expect(AppMessage.speakStart(text: "はい", ownVoice: true).json == #"{"text":"はい","type":"speak.start","voice":"device"}"#)
+    #expect(AppMessage.say(text: "はい。").json == #"{"text":"はい。","type":"say"}"#)
+}
+
 @Test func parsesPhotos() {
     let json = #"{"type":"photo","width":640,"height":480,"ms":{"init":1,"warmup":2,"shot":3,"jpeg":4,"frames":[6,7]},"missed":5,"jpeg":"/9j/2Q=="}"#
     #expect(DeviceMessage(json: json) == .photo(

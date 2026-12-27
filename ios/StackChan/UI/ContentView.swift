@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var link: DeviceLink
-    var conversation: Conversation
+    @Bindable var conversation: Conversation
     var camera: RemoteCamera
     var wifi: WifiSetup
     var firmware: FirmwareUpdate
@@ -36,6 +36,12 @@ struct ContentView: View {
                         .disabled(!link.isConnected)
                     Button("踊るのをやめる") { link.send(.danceEnd) }
                         .disabled(!link.isConnected)
+                    Picker("声", selection: $conversation.voice) {
+                        ForEach(Conversation.Voice.allCases, id: \.self) { Text($0.label) }
+                    }
+                    .pickerStyle(.menu)
+                    Button("この声で話してみる", action: conversation.tryVoice)
+                        .disabled(!link.isConnected || conversation.phase != .idle)
                     Button("会話を消す", action: conversation.clear)
                     Button("この iPad のペアリングを消す", role: .destructive, action: link.forgetPairing)
                 } label: {

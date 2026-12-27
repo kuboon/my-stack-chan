@@ -1,0 +1,8 @@
+{
+  "name": "mame-tts-esp32",
+  "version": "1.0.0",
+  "description": "Japanese and English text to speech on the ESP32-S3 alone, copied from kyoro/mame-tts-esp32 with changes (README.md)",
+  "license": "Apache-2.0",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

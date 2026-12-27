@@ -44,6 +44,8 @@ final class DeviceLink {
     private(set) var deviceWifi: String?
     /// The connected StackChan's `/info`.
     private(set) var deviceInfo: DeviceInfo?
+    /// Whether the connected StackChan can speak text in its own voice (`say`).
+    private(set) var canSay = false
 
     @ObservationIgnored var onMessage: (@MainActor (DeviceMessage) -> Void)?
     @ObservationIgnored var onAudio: (@MainActor (Data) -> Void)?
@@ -214,8 +216,9 @@ final class DeviceLink {
         else { throw LinkError.badResponse }
         try await socket.send(.string(AppMessage.auth(mac: PairingCrypto.wsMac(key: key, nonce: nonce)).json))
         guard case .string(let readyText) = try await socket.receive(),
-              case .ready? = DeviceMessage(json: readyText)
+              case .ready(_, let canSay)? = DeviceMessage(json: readyText)
         else { throw LinkError.authFailed }
+        self.canSay = canSay
 
         deviceName = name
         authKey = key

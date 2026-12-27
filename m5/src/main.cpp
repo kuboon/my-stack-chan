@@ -16,6 +16,7 @@
 #include "ota.h"
 #include "screen.h"
 #include "settings.h"
+#include "tts.h"
 
 namespace {
 
@@ -47,7 +48,22 @@ bool commandSession() { return commandSessionUntil && int32_t(commandSessionUnti
 
 void speechDone() {
     screen::setMouth(0);
-    app_link::sendText("{\"type\":\"speak.done\"}");
+    JsonDocument doc;
+    doc["type"] = "speak.done";
+    tts::Report r;
+    if (tts::takeReport(r)) {
+        // In the StackChan's own voice: how fast it was made, and what memory was left.
+        JsonObject own = doc["say"].to<JsonObject>();
+        if (*r.error) own["error"] = r.error;
+        own["first_ms"] = r.firstMs;
+        own["audio_ms"] = r.audioMs;
+        own["synth_ms"] = r.synthMs;
+        own["internal_min"] = r.internalMin;
+        own["models"] = r.modelsInPsram ? "psram" : "flash";
+    }
+    String json;
+    serializeJson(doc, json);
+    app_link::sendText(json);
 }
 
 /// Sends listen.end, with what the StackChan made of the recording itself when it has that.
@@ -439,6 +455,7 @@ void setup() {
     logHeap("after commands");
     net::startMdns();
     logHeap("after mdns");
+    tts::begin();
 }
 
 void loop() {

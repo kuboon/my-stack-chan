@@ -18,3 +18,9 @@ c++ -std=c++17 -O2 -Wall -Wextra -I"$here/../../src" "$here/test_beat_tracker.cp
 c++ -std=c++17 -Wall -Wextra -I"$here/../../src" "$here/test_dance_moves.cpp" "$here/../../src/dance_moves.cpp" \
   -o "$out/test_dance_moves"
 "$out/test_dance_moves"
+# The copy of mame-tts-esp32, compiled for this computer (its plain C++ kernels).
+tts="$here/../../lib/mame-tts-esp32/src"
+cc -O1 -c "$tts/mame_models.c" -o "$out/mame_models.o"
+c++ -std=c++17 -O2 -Wall -Wextra -I"$here/../../src" -I"$tts" "$here/test_tts.cpp" "$tts/mame_tts.cpp" \
+  "$tts"/internal/*.cpp "$out/mame_models.o" -o "$out/test_tts"
+"$out/test_tts"

@@ -20,6 +20,8 @@
   StackChan-BSP）。暗号はホストでテストできる（`m5/test/host/run.sh`）
   - 音声の命令は KoeAct-JP（`m5/lib/koeact` は上流のコピー、モデルは
     `m5/tools/flash_koeact.sh` でフラッシュの `model` / `a2` パーティションへ）
+  - 自分の声は mame-tts-esp32（`m5/lib/mame-tts-esp32` は上流のコピー、変更点は
+    その README。モデルはファームウェアに入る）
 - M5 と iPad のやり取りは `web/server/docs/protocol.md`
   が仕様。両方を変えるときはここを先に直す。ペアリングの暗号は
   `m5/test/vectors/vectors.json` で両側をテストする

@@ -16,6 +16,7 @@
 #include "ota.h"
 #include "pairing_crypto.h"
 #include "settings.h"
+#include "tts.h"
 
 namespace app_link {
 namespace {
@@ -43,6 +44,7 @@ struct Pending {
 Pending pending[4];
 uint32_t authedId = 0;  // 0: none
 String textBuf;         // a text message arriving in pieces
+bool ownVoice = false;  // the speech is in the StackChan's own voice (the web server's task only)
 
 int rng(void*, unsigned char* out, size_t len) {
     esp_fill_random(out, len);
@@ -207,6 +209,7 @@ void handleText(AsyncWebSocketClient* client, const String& text) {
         JsonDocument ready;
         ready["type"] = "ready";
         ready["name"] = net::name();
+        ready["say"] = tts::ready();
         String s;
         serializeJson(ready, s);
         client->text(s);
@@ -217,10 +220,20 @@ void handleText(AsyncWebSocketClient* client, const String& text) {
     if (!strcmp(type, "listen.start")) push(CommandType::ListenStart);
     else if (!strcmp(type, "listen.end")) push(CommandType::ListenEnd);
     else if (!strcmp(type, "speak.start")) {
-        audio::beginSpeech();  // here, so that PCM right behind it is kept
+        // Here, so that PCM or a `say` right behind it is kept.
+        ownVoice = !strcmp(doc["voice"] | "", "device") && tts::ready();
+        if (ownVoice) {
+            tts::startSpeech();
+        } else {
+            tts::cancel();
+            audio::beginSpeech();
+        }
         push(CommandType::SpeakStart, doc["text"] | "");
+    } else if (!strcmp(type, "say")) {
+        if (ownVoice) tts::say(doc["text"] | "");
     } else if (!strcmp(type, "speak.end")) {
-        audio::endSpeech();
+        if (ownVoice) tts::finishSpeech();
+        else audio::endSpeech();
         push(CommandType::SpeakEnd);
     } else if (!strcmp(type, "face")) push(CommandType::Face, doc["expression"] | "neutral");
     else if (!strcmp(type, "look")) push(CommandType::Look, "", doc["yaw"] | 0.0f, doc["pitch"] | 0.0f);
@@ -300,7 +313,7 @@ void onEvent(AsyncWebSocket*, AsyncWebSocketClient* client, AwsEventType type, v
                 authed = authedId == client->id();
             }
             if (info->opcode == WS_BINARY || (info->opcode == WS_CONTINUATION && info->message_opcode == WS_BINARY)) {
-                if (authed) audio::pushSpeech(data, len);
+                if (authed && !ownVoice) audio::pushSpeech(data, len);
                 break;
             }
             // Text: gather the pieces of one message.

@@ -17,7 +17,7 @@ size_t ringHead = 0;  // write position
 size_t ringTail = 0;  // read position
 portMUX_TYPE ringLock = portMUX_INITIALIZER_UNLOCKED;
 
-constexpr size_t kPlayChunk = 1600;  // samples, 100 ms
+constexpr size_t kPlayChunk = 1600;  // samples, 100 ms at 16 kHz
 constexpr int kPlayBuffers = 3;
 int16_t playBuf[kPlayBuffers][kPlayChunk];
 int playIndex = 0;
@@ -25,6 +25,8 @@ float level = 0;
 
 volatile bool speaking = false;
 volatile bool speechEnded = false;
+volatile bool held = false;
+volatile uint32_t speechRate = config::kSampleRate;
 // When the speech last moved: PCM came in, or a chunk went to the speaker.
 volatile uint32_t lastProgress = 0;
 uint32_t speakerRefusedSince = 0;  // 0: the last chunk was taken
@@ -117,32 +119,39 @@ void stopListening() { listening = false; }
 
 bool isListening() { return listening || recQueued > 0; }
 
-void pushSpeech(const uint8_t* data, size_t len) {
-    if (!ring || !len) return;
+size_t pushSpeech(const uint8_t* data, size_t len) {
+    if (!ring || !len) return 0;
+    size_t taken = 0;
     portENTER_CRITICAL(&ringLock);
-    for (size_t i = 0; i < len; i++) {
+    for (; taken < len; taken++) {
         size_t next = (ringHead + 1) % ringSize;
         if (next == ringTail) break;  // full: drop the rest
-        ring[ringHead] = data[i];
+        ring[ringHead] = data[taken];
         ringHead = next;
     }
     portEXIT_CRITICAL(&ringLock);
     lastProgress = millis();
+    return taken;
 }
 
-void beginSpeech() {
+void beginSpeech(uint32_t sampleRate) {
     listening = false;
     portENTER_CRITICAL(&ringLock);
     ringHead = ringTail = 0;
     portEXIT_CRITICAL(&ringLock);
     speechEnded = false;
+    held = false;
+    speechRate = sampleRate;
     speakerRefusedSince = 0;
     lastProgress = millis();
     speaking = true;
 }
 
+void holdSpeech(bool hold) { held = hold; }
+
 void endSpeech() {
     lastProgress = millis();
+    held = false;
     speechEnded = true;
 }
 
@@ -177,6 +186,7 @@ void update(void (*onFrame)(const int16_t*, size_t), void (*onSpeechDone)()) {
     if (!speaking) return;
     useSpeaker();
     while (M5.Speaker.isPlaying(0) < 2) {
+        if (held && M5.Speaker.isPlaying(0) == 0) break;  // dry: wait for the voice to get ahead
         size_t avail = ringAvailable() & ~size_t(1);  // whole samples only
         bool last = speechEnded;
         if (avail < kPlayChunk * 2 && !last) break;  // wait for a whole chunk
@@ -185,7 +195,7 @@ void update(void (*onFrame)(const int16_t*, size_t), void (*onSpeechDone)()) {
         size_t got = ringRead(reinterpret_cast<uint8_t*>(buf), std::min(avail, kPlayChunk * 2)) / 2;
         if (!got) break;
         level = std::min(1.0f, rms(buf, got) * 4.0f);
-        if (!M5.Speaker.playRaw(buf, got, config::kSampleRate, false, 1, 0, false)) {
+        if (!M5.Speaker.playRaw(buf, got, speechRate, false, 1, 0, false)) {
             // The speaker did not start. The chunk is lost; the next one tries again.
             if (!speakerRefusedSince) {
                 speakerRefusedSince = millis();
