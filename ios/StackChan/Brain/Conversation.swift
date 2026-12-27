@@ -19,6 +19,25 @@ final class Conversation {
         var image: UIImage?
     }
 
+    /// Whose voice the replies are in.
+    enum Voice: String, CaseIterable {
+        /// Made on the iPad (`synthesizer`) and streamed.
+        case ipad
+        /// Made on the StackChan from the text (kome-tts's voice in mame-tts).
+        case stackchan
+
+        var label: String {
+            switch self {
+            case .ipad: "iPad の声"
+            case .stackchan: "スタックちゃんの声 (kome-tts)"
+            }
+        }
+    }
+
+    var voice = Voice(rawValue: UserDefaults.standard.string(forKey: Conversation.voiceKey) ?? "") ?? .ipad {
+        didSet { UserDefaults.standard.set(voice.rawValue, forKey: Self.voiceKey) }
+    }
+
     private(set) var phase: Phase = .idle
     private(set) var lines: [Line] = []
     private(set) var preparing = false
@@ -35,6 +54,13 @@ final class Conversation {
     @ObservationIgnored private var speechStarted = false
     /// Samples sent in this reply's speech, to know how long the StackChan has to play it.
     @ObservationIgnored private var spokenSamples = 0
+    /// This reply is in the StackChan's own voice: text is sent, `saidCharacters` of it so far.
+    @ObservationIgnored private var inOwnVoice = false
+    @ObservationIgnored private var saidCharacters = 0
+    /// The user knows that this StackChan has no voice of its own (said once).
+    @ObservationIgnored private var toldNoOwnVoice = false
+    /// The next own-voice report is shown even when all went well (after `tryVoice`).
+    @ObservationIgnored private var showsVoiceReport = false
     @ObservationIgnored private var endOfSpeech = EndOfSpeechDetector()
     @ObservationIgnored private var endSent = false
     /// Counts replies; a reply that was given up on (`giveUpAfter`) no longer changes anything.
@@ -48,6 +74,11 @@ final class Conversation {
     private static let danceAckWait: Duration = .seconds(3)
     /// How much longer than the speech itself `speak.done` may take before the app stops waiting.
     private static let speakDoneMargin: Duration = .seconds(10)
+    /// The longest a character may take to make and play in the StackChan's own voice (it plays in
+    /// about 0.16 s).
+    private static let secondsPerSaidCharacter = 0.5
+
+    private static let voiceKey = "voice"
 
     init(link: DeviceLink, body: DeviceBody) {
         self.link = link
@@ -78,7 +109,8 @@ final class Conversation {
         switch message {
         case .listenStart: startListening()
         case .listenEnd(let heard): finishListening(heard: heard)
-        case .speakDone:
+        case .speakDone(let own):
+            if let own { noteOwnVoice(own) }
             if phase == .speaking {
                 phase = .idle
                 link.send(.state(thinking: false))
@@ -114,6 +146,22 @@ final class Conversation {
     /// The app's push-to-talk: the StackChan records, and answers with listen.start / listen.end.
     func toggleListening() {
         link.send(phase == .listening ? .listenEnd : .listenStart)
+    }
+
+    /// Speaks a sample in the chosen voice.
+    func tryVoice() {
+        guard phase == .idle, link.isConnected else { return }
+        turn += 1
+        let thisTurn = turn
+        beginReply()
+        showsVoiceReport = true
+        phase = .speaking
+        Task {
+            await speak("こんにちは！ぼくはスタックちゃん。この声で話すね。", expression: .happy)
+            guard turn == thisTurn, phase == .speaking else { return }
+            link.send(.speakEnd)
+            waitForSpeakDone(turn: thisTurn)
+        }
     }
 
     func clear() {
@@ -183,8 +231,7 @@ final class Conversation {
 
         var parser = ReplyParser()
         var spoken: [String] = []
-        speechStarted = false
-        spokenSamples = 0
+        beginReply()
         do {
             // The plain requests are done here, not left to the model's tool calls (it sometimes
             // says the tool's name instead of calling it); the model is told what happened.
@@ -243,12 +290,30 @@ final class Conversation {
         }
     }
 
+    private func beginReply() {
+        speechStarted = false
+        spokenSamples = 0
+        saidCharacters = 0
+        inOwnVoice = voice == .stackchan && link.canSay
+        showsVoiceReport = false
+        if link.canSay { toldNoOwnVoice = false }
+        if voice == .stackchan, !link.canSay, !toldNoOwnVoice {
+            toldNoOwnVoice = true
+            note("このスタックちゃんはまだ自分の声で話せないので、iPad の声で話します。ファームウェアを更新するか (「…」→「ファームウェアの更新…」)、つなぎ直してみてください。")
+        }
+    }
+
     /// Sends one sentence as speech. The first one opens the speech: expression, then speak.start.
     private func speak(_ sentence: String, expression: FaceExpression?) async {
         if !speechStarted {
             if let expression { link.send(.face(expression)) }
-            link.send(.speakStart(text: sentence))
+            link.send(.speakStart(text: sentence, ownVoice: inOwnVoice))
             speechStarted = true
+        }
+        if inOwnVoice {
+            saidCharacters += sentence.count
+            link.send(.say(text: sentence))
+            return
         }
         do {
             for try await samples in synthesizer.synthesize(sentence) {
@@ -262,12 +327,26 @@ final class Conversation {
 
     /// Never stays "speaking" (with the talk button off) when `speak.done` does not come.
     private func waitForSpeakDone(turn thisTurn: Int) {
-        let speech = Duration.seconds(Double(spokenSamples) / Double(PCM.sampleRate))
+        let speech = Duration.seconds(
+            inOwnVoice
+                ? Double(saidCharacters) * Self.secondsPerSaidCharacter
+                : Double(spokenSamples) / Double(PCM.sampleRate))
         Task {
             try? await Task.sleep(for: speech + Self.speakDoneMargin)
             guard turn == thisTurn, phase == .speaking else { return }
             note("スタックちゃんから話し終わりの知らせが来なかったので、待つのをやめました。")
             finishWithoutSpeech()
+        }
+    }
+
+    private func noteOwnVoice(_ report: OwnVoiceReport) {
+        defer { showsVoiceReport = false }
+        if let error = report.error {
+            note("スタックちゃんが自分の声を作れませんでした (\(error))。「…」の「声」で iPad の声に戻せます。")
+        } else if showsVoiceReport {
+            let length = String(format: "%.1f", Double(report.audioMs) / 1000)
+            let took = String(format: "%.1f", Double(report.synthMs) / 1000)
+            note("\(length) 秒の声を \(took) 秒で作りました (最初の音まで \(report.firstMs) ms、内部メモリの空き最少 \(report.internalMin / 1024) KB)。")
         }
     }
 

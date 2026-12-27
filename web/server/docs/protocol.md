@@ -102,8 +102,12 @@ iPad アプリから家の Wi-Fi を設定すると ([Wi-Fi の設定](#wi-fi-�
 ```
 M5 → { "type": "hello", "nonce": N }          N は 16 バイトの乱数
 アプリ → { "type": "auth", "mac": M }          M = HMAC-SHA256(共有鍵, "stackchan-ws-v1" ‖ N)
-M5 → { "type": "ready", "name": "stackchan-1A2B" }   失敗なら閉じる
+M5 → { "type": "ready", "name": "stackchan-1A2B", "say": true }   失敗なら閉じる
 ```
+
+`say` は、M5
+が自分の声でしゃべれるか。無ければしゃべれない版。起動して数秒は、声の準備が
+終わるまで `false`。
 
 `ready` の前に届いたほかのメッセージは無視する。5 秒以内に `auth`
 が来なければ閉じる。
@@ -113,7 +117,8 @@ M5 → { "type": "ready", "name": "stackchan-1A2B" }   失敗なら閉じる
 - バイナリフレームは音声だけ。16 kHz / 16 bit / モノラル、リトルエンディアンの
   PCM。
 - M5 → アプリ: `listen.start` と `listen.end` の間のマイクの音。
-- アプリ → M5: `speak.start` と `speak.end` の間の、しゃべる音。
+- アプリ → M5: `speak.start` と `speak.end` の間の、しゃべる音 (アプリの声の
+  とき。スタックちゃん自身の声では文を送る。「スタックちゃんの声」)。
 
 ### 制御メッセージ (テキストフレーム、JSON)
 
@@ -123,7 +128,7 @@ M5 → アプリ
 | -------------- | ------------------------------------------------------------------------------------- |
 | `listen.start` | 録音を始めた。この後にマイクの音が続く                                                |
 | `listen.end`   | 録音を終えた。アプリは認識を確定させ、返事を作る (「スタックちゃんで聞き取った命令」) |
-| `speak.done`   | 受け取った音声を鳴らし終えた                                                          |
+| `speak.done`   | しゃべり終えた。自分の声のときは `"say"` に作った様子を付ける                         |
 | `touch`        | 胴体のタッチ (`"gesture": "tap" \| "swipe_forward" \| "swipe_backward"`)              |
 | `photo`        | `photo.take` に答えて撮った写真 (「写真」を見る)                                      |
 | `dance.start`  | 踊り始めた (「踊る」を見る)                                                           |
@@ -136,7 +141,8 @@ M5 → アプリ
 | `listen.start` | 録音を始めさせる (アプリの「押して話す」ボタン)                                                                                             |
 | `listen.end`   | 録音を止めさせる                                                                                                                            |
 | `speak.start`  | この後に音声が続く。`"text"` があれば吹き出しに出す                                                                                         |
-| `speak.end`    | 音声を送り終えた。M5 は鳴らし終えたら `speak.done` を返す                                                                                   |
+| `say`          | `"text"` の 1 文をスタックちゃん自身の声でしゃべらせる (「スタックちゃんの声」)                                                             |
+| `speak.end`    | 音声か文を送り終えた。M5 はしゃべり終えたら `speak.done` を返す                                                                             |
 | `face`         | 表情。`"expression": "neutral" \| "happy" \| "sad" \| "angry" \| "doubt" \| "sleepy"`                                                       |
 | `look`         | 首を動かす。`"yaw"` (-1.0〜1.0、正がスタックちゃんから見て右)、`"pitch"` (0.0〜1.0、大きいほど上)。この後 30 秒は M5 が自分で首を動かさない |
 | `state`        | アプリの状態を顔に出す。`"state": "idle" \| "thinking"`                                                                                     |
@@ -163,6 +169,35 @@ M5 → アプリ
   - スピーカーが 1 秒、音声を受け取らない
 - アプリは `speak.end` のあと、送った音声の長さ + 10 秒たっても `speak.done` が
   来なければ、待つのをやめて `state` を `idle` にする。
+
+### スタックちゃんの声
+
+M5 は、文を受け取って自分で声を作れる (mame-tts-esp32 と kome-tts の声、
+[M5 ファームウェア](./m5-firmware#自分の声-))。アプリは音声の代わりに文を送る。
+
+```
+アプリ → { "type": "speak.start", "text": "こんにちは！", "voice": "device" }
+アプリ → { "type": "say", "text": "こんにちは！" }
+アプリ → { "type": "say", "text": "今日はいい天気だね。" }
+アプリ → { "type": "speak.end" }
+M5     → { "type": "speak.done", "say": { "first_ms": 480, "audio_ms": 3200, "synth_ms": 2100,
+                                           "internal_min": 52000, "models": "flash" } }
+```
+
+- `"voice": "device"` を付けられるのは、`ready` の `say` が `true` の M5
+  だけ。付けなければ、これまで通りバイナリフレームの音声が続く。
+- `speak.start` の `text` は吹き出しに出すだけで、しゃべらない。
+- `say` は LLM が文を書き終えるたびに送ってよい。M5
+  は順に作り、できた分から鳴らす。声を作るのが鳴らすのより遅いときは、文を最後まで作ってから鳴らす。
+- この間に届いた音声 (バイナリフレーム) は捨てる。
+- `speak.done` の `say` は、作るのにかかった時間とメモリの様子。`first_ms`
+  は最初の `say` から最初の音ができるまで、`audio_ms` は声の長さ、`synth_ms`
+  は作るのにかかった時間、`internal_min` は作る間の内部 RAM の空きの最少
+  (バイト)、`models` はモデルの読み先 (`psram` か
+  `flash`)。作れなかった文があれば `error` に理由を入れる (`"out of memory"`
+  など)。
+- しゃべっている間の決まり (録音しない、途中で止まったら `speak.done`
+  を返す、踊りのマイクを止める) は、アプリの声のときと同じ。
 
 ### スタックちゃんで聞き取った命令
 
@@ -372,7 +407,7 @@ M5  → HTTP 200 { "ok": true } / 400 { "ok": false, "error": … } / 403
 M5: listen.start → PCM … → listen.end (+ 聞き取った命令)
 M5: accepted なら命令を実行して終わり
 アプリ: そうでなければ state(thinking) → STT → LLM → 文ごとに TTS
-アプリ: face(happy)? → speak.start(text) → PCM … → speak.end
+アプリ: face(happy)? → speak.start(text) → PCM … (または say …) → speak.end
 M5: 鳴らし終えたら speak.done
 アプリ: state(idle)
 ```

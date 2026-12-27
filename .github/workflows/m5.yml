@@ -61,12 +61,16 @@ jobs:
           tag="firmware-$short"
           cd .pio/build/stackchan
           sha256sum firmware.bin > firmware.bin.sha256
+          # The notices that go with the libraries and models inside firmware.bin.
+          lib="$GITHUB_WORKSPACE/m5/lib"
+          tail -n +1 "$lib"/mame-tts-esp32/NOTICE "$lib"/mame-tts-esp32/LICENSE "$lib"/mame-tts-esp32/LICENSES/* \
+            "$lib"/koeact/NOTICE "$lib"/koeact/LICENSE | sed "s|$lib/||" > third-party-licenses.txt
           subject="$(git log -1 --format=%s "$GITHUB_SHA")"
           printf '%s\n\nmain の %s から CI が作った firmware.bin。\n\nSHA-256: `%s`\n' \
             "$subject" "$GITHUB_SHA" "$(cut -d' ' -f1 firmware.bin.sha256)" > notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" firmware.bin firmware.bin.sha256 --clobber
+            gh release upload "$tag" firmware.bin firmware.bin.sha256 third-party-licenses.txt --clobber
           else
-            gh release create "$tag" firmware.bin firmware.bin.sha256 \
+            gh release create "$tag" firmware.bin firmware.bin.sha256 third-party-licenses.txt \
               --target "$GITHUB_SHA" --title "ファームウェア $short" --notes-file notes.md --latest
           fi

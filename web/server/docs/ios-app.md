@@ -111,6 +111,11 @@ protocol SpeechSynthesizer {
 - TTS の音声は PCM にして M5 へ送り、M5 のスピーカーで鳴らす。
   `AVSpeechSynthesizer` は `write(_:toBufferCallback:)` でバッファを受け取り、
   16 kHz に変換して送る。
+- 「…」の「声」で「スタックちゃんの声」を選ぶと、TTS
+  を使わずに文をそのまま送り、 スタックちゃんが自分で声を作る
+  ([プロトコル](./protocol#スタックちゃんの声-))。既定は iPad
+  の声。対応していない ファームウェアのときは iPad
+  の声で話す。「この声で話してみる」で、選んだ声の 見本をしゃべる。
 - 単独モードでネットが落ちたときも、同じ Wi-Fi にいれば iPad が頭を代われる。
 
 ### speech.cpp に差し替えるとき
