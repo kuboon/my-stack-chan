@@ -24,3 +24,9 @@ cc -O1 -c "$tts/mame_models.c" -o "$out/mame_models.o"
 c++ -std=c++17 -O2 -Wall -Wextra -I"$here/../../src" -I"$tts" "$here/test_tts.cpp" "$tts/mame_tts.cpp" \
   "$tts"/internal/*.cpp "$out/mame_models.o" -o "$out/test_tts"
 "$out/test_tts"
+# The copy of Koyori-CMD, as the firmware uses it, on what that voice says.
+cmd="$here/../../lib/koyori-cmd/src"
+c++ -std=gnu++17 -O2 -ffp-contract=off -Wall -Wextra -I"$here/../../src" -isystem "$cmd" -I"$tts" "$here/test_wake.cpp" \
+  "$here/../../src/wake_detector.cpp" "$cmd/KoyoriCMD.cpp" "$tts/mame_tts.cpp" "$tts"/internal/*.cpp \
+  "$out/mame_models.o" -o "$out/test_wake"
+"$out/test_wake"

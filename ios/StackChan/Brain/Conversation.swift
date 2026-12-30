@@ -117,6 +117,13 @@ final class Conversation {
             }
         case .touch(let gesture):
             if phase == .idle, gesture == "tap" { link.send(.face(.happy)) }
+        case .wake(let report):
+            let score = String(format: "%.2f", report.score)
+            if report.woke {
+                note("「\(report.kana)」と聞こえたので、聞き始めました (近さ \(score)、CPU \(report.load)%)。")
+            } else {
+                note("「\(report.kana)」と聞こえました。呼びかけには少し足りません (近さ \(score)、CPU \(report.load)%)。")
+            }
         case .danceStart:
             resumeDanceAck(true)
             note("スタックちゃんが踊り始めました。")

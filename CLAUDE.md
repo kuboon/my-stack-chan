@@ -22,6 +22,8 @@
     `m5/tools/flash_koeact.sh` でフラッシュの `model` / `a2` パーティションへ）
   - 自分の声は mame-tts-esp32（`m5/lib/mame-tts-esp32` は上流のコピー、変更点は
     その README。声のモデルは kome-tts のもの。モデルはファームウェアに入る）
+  - 「スタックちゃん」という呼びかけは Koyori-CMD（`m5/lib/koyori-cmd` は上流の
+    コピー。モデルはファームウェアに入る）
 - M5 と iPad のやり取りは `web/server/docs/protocol.md`
   が仕様。両方を変えるときはここを先に直す。ペアリングの暗号は
   `m5/test/vectors/vectors.json` で両側をテストする

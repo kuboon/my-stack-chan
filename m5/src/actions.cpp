@@ -64,6 +64,8 @@ int adjusted(int current255, JsonObjectConst args) {
     return constrain(percent, 0, 100);
 }
 
+uint8_t led[3] = {0, 0, 0};  // the colour the last command set
+
 void setLed(const char* color) {
     struct Rgb {
         const char* name;
@@ -77,7 +79,10 @@ void setLed(const char* color) {
     };
     for (const Rgb& c : kColors) {
         if (!strcmp(color, c.name)) {
-            M5StackChan.showRgbColor(c.r, c.g, c.b);
+            led[0] = c.r;
+            led[1] = c.g;
+            led[2] = c.b;
+            restoreLed();
             return;
         }
     }
@@ -137,6 +142,8 @@ bool runCall(JsonObjectConst call) {
 }
 
 }  // namespace
+
+void restoreLed() { M5StackChan.showRgbColor(led[0], led[1], led[2]); }
 
 int run(const String& json) {
     JsonDocument doc;

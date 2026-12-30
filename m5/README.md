@@ -19,6 +19,8 @@
   をスタックちゃんの中の KoeAct-JP
   で聞き取り、その場で実行する。アプリが無くても画面タップで聞く
   (下の「音声の命令」)
+- 触らずに「スタックちゃん」と呼ぶと聞き始める
+  (Koyori-CMD。ひと呼吸おいて話す)。頭を後ろへなでるとオンとオフが切り替わる
 - アプリから家の Wi-Fi を設定すると、次からはそれにつなぐ
   (`stackchan-xxxx.local`、 `_stackchan._tcp`)。つながらなければ AP に戻る
 
@@ -113,7 +115,7 @@ NVS (ペアリングと家の Wi-Fi) は同じ場所なので消えない。
 ## テスト
 
 ```sh
-m5/test/host/run.sh   # ペアリングの暗号、命令のピース → JSON、拍の検出、振り付け、自分の声をホストで (libmbedtls-dev が要る)
+m5/test/host/run.sh   # ペアリングの暗号、命令のピース → JSON、拍の検出、振り付け、自分の声、呼びかけをホストで (libmbedtls-dev が要る)
 ```
 
 `test/vectors/vectors.json` は `gen_vectors.py` が作り、iPad
@@ -137,10 +139,14 @@ m5/test/host/run.sh   # ペアリングの暗号、命令のピース → JSON�
 | `src/commands.*`              | 音声の命令 (KoeAct-JP) を録音から聞き取る      |
 | `src/action_pieces.*`         | 命令のデコーダの出力 → Action JSON             |
 | `src/actions.*`               | 命令の実行 (首、表情、LED、音量、明るさ)       |
+| `src/wake.*`                  | 「スタックちゃん」と呼ばれるのを待つタスク     |
+| `src/wake_detector.*`         | マイクの音から呼びかけを見つける (Koyori-CMD)  |
+| `src/end_of_speech.h`         | 話し終わりを見つける (アプリが無いとき)        |
 | `src/dance.*`                 | 音楽に合わせて踊る (マイク → 拍 → 首、LED、口) |
 | `src/beat_tracker.*`          | マイクの音からテンポと拍を見つける             |
 | `src/dance_moves.*`           | 拍ごとの振り付け、LED の色、口                 |
 | `lib/koeact/`                 | KoeAct-JP のデコーダと前処理 (Apache-2.0)      |
+| `lib/koyori-cmd/`             | 呼びかけの認識器とモデル (Apache-2.0)          |
 | `lib/mame-tts-esp32/`         | 日本語の音声合成とモデル (Apache-2.0)          |
 | `tools/flash_koeact.sh`       | KoeAct-JP のモデルを取得して書き込む           |
 | `tools/convert_kome_voice.py` | kome-tts の声を mame-tts-esp32 の形にする      |

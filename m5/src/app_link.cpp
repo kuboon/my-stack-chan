@@ -244,6 +244,7 @@ void handleText(AsyncWebSocketClient* client, const String& text) {
     else if (!strcmp(type, "wifi.forget")) push(CommandType::WifiForget);
     else if (!strcmp(type, "dance.start")) push(CommandType::DanceStart);
     else if (!strcmp(type, "dance.end")) push(CommandType::DanceEnd);
+    else if (!strcmp(type, "wake.set")) push(CommandType::WakeSet, "", (doc["on"] | false) ? 1 : 0);
     else if (!strcmp(type, "ota.begin")) {
         ota::Ticket t = ota::prepare(doc["size"] | size_t(0), doc["sha256"] | "");
         JsonDocument reply;

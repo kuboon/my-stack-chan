@@ -20,4 +20,8 @@ bool homeWifi(String& ssid, String& password);
 void setHomeWifi(const String& ssid, const String& password);
 void clearHomeWifi();
 
+/// Whether calling 「スタックちゃん」 makes it listen (wake.*). On until it is turned off.
+bool wake();
+void setWake(bool on);
+
 }  // namespace settings

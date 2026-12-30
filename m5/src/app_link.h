@@ -28,6 +28,7 @@ enum class CommandType {
     OtaDone,       // text: empty when the new firmware is ready to boot, else why it is not
     DanceStart,
     DanceEnd,
+    WakeSet,       // x: 1 to be woken by a call, 0 not to be
 };
 
 struct Command {

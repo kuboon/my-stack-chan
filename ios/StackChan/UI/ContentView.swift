@@ -36,6 +36,11 @@ struct ContentView: View {
                         .disabled(!link.isConnected)
                     Button("踊るのをやめる") { link.send(.danceEnd) }
                         .disabled(!link.isConnected)
+                    Toggle("「スタックちゃん」と呼んで話しかける", isOn: Binding(
+                        get: { link.wakesWhenCalled ?? false },
+                        set: { link.send(.wakeSet(on: $0)) }
+                    ))
+                    .disabled(!link.isConnected || link.wakesWhenCalled == nil)
                     Picker("声", selection: $conversation.voice) {
                         ForEach(Conversation.Voice.allCases, id: \.self) { Text($0.label) }
                     }

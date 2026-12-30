@@ -75,6 +75,8 @@ void fail(const char* why) {
 
 }  // namespace
 
+bool receiving() { return writing && millis() - lastWriteAt < 30000; }
+
 size_t maxSize() {
     const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
     return next ? next->size : 0;
