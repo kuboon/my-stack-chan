@@ -50,4 +50,8 @@ void clearHomeWifi() {
     prefs.remove("wifi_pass");
 }
 
+bool wake() { return prefs.getBool("wake", true); }
+
+void setWake(bool on) { prefs.putBool("wake", on); }
+
 }  // namespace settings

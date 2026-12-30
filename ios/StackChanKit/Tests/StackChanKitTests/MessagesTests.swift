@@ -20,6 +20,13 @@ import Testing
     #expect(AppMessage.danceEnd.json == #"{"type":"dance.end"}"#)
 }
 
+@Test func wakeMessages() {
+    #expect(DeviceMessage(json: #"{"type":"wake","woke":true,"score":0.78,"kana":"すたっくちゃん","load":12}"#)
+        == .wake(WakeReport(woke: true, score: 0.78, kana: "すたっくちゃん", load: 12)))
+    #expect(DeviceMessage(json: #"{"type":"wake.state","on":true}"#) == .wakeState(on: true))
+    #expect(AppMessage.wakeSet(on: false).json == #"{"on":false,"type":"wake.set"}"#)
+}
+
 @Test func ownVoiceMessages() {
     #expect(DeviceMessage(json: #"{"type":"ready","name":"stackchan-1A2B"}"#) == .ready(name: "stackchan-1A2B", canSay: false))
     #expect(DeviceMessage(json: #"{"type":"ready","name":"stackchan-1A2B","say":true}"#)

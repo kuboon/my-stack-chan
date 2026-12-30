@@ -46,6 +46,9 @@ final class DeviceLink {
     private(set) var deviceInfo: DeviceInfo?
     /// Whether the connected StackChan can speak text in its own voice (`say`).
     private(set) var canSay = false
+    /// Whether calling 「スタックちゃん」 makes the connected StackChan listen. Nil: it cannot be called
+    /// (older firmware).
+    private(set) var wakesWhenCalled: Bool?
 
     @ObservationIgnored var onMessage: (@MainActor (DeviceMessage) -> Void)?
     @ObservationIgnored var onAudio: (@MainActor (Data) -> Void)?
@@ -92,6 +95,7 @@ final class DeviceLink {
         socket?.cancel(with: .goingAway, reason: nil)
         socket = nil
         authKey = nil
+        wakesWhenCalled = nil
         status = .disconnected
     }
 
@@ -240,7 +244,9 @@ final class DeviceLink {
             do {
                 switch try await socket.receive() {
                 case .string(let text):
-                    if let message = DeviceMessage(json: text) { onMessage?(message) }
+                    guard let message = DeviceMessage(json: text) else { break }
+                    if case .wakeState(let on) = message { wakesWhenCalled = on }
+                    onMessage?(message)
                 case .data(let data):
                     onAudio?(data)
                 @unknown default:

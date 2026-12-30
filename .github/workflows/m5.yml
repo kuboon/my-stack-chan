@@ -64,7 +64,7 @@ jobs:
           # The notices that go with the libraries and models inside firmware.bin.
           lib="$GITHUB_WORKSPACE/m5/lib"
           tail -n +1 "$lib"/mame-tts-esp32/NOTICE "$lib"/mame-tts-esp32/LICENSE "$lib"/mame-tts-esp32/LICENSES/* \
-            "$lib"/koeact/NOTICE "$lib"/koeact/LICENSE | sed "s|$lib/||" > third-party-licenses.txt
+            "$lib"/koeact/NOTICE "$lib"/koeact/LICENSE "$lib"/koyori-cmd/NOTICE "$lib"/koyori-cmd/LICENSE | sed "s|$lib/||" > third-party-licenses.txt
           subject="$(git log -1 --format=%s "$GITHUB_SHA")"
           printf '%s\n\nmain の %s から CI が作った firmware.bin。\n\nSHA-256: `%s`\n' \
             "$subject" "$GITHUB_SHA" "$(cut -d' ' -f1 firmware.bin.sha256)" > notes.md

@@ -15,6 +15,9 @@ void begin();
 void startListening(uint32_t maxMs = config::kMaxListenMs);
 void stopListening();
 bool isListening();
+/// While listening: from now on, it stops by itself after `maxMs`. For a recording that takes over
+/// a microphone that is already on, so that nothing said meanwhile is lost.
+void limitListening(uint32_t maxMs = config::kMaxListenMs);
 
 /// Appends speech PCM (16-bit little-endian, mono, at the speech's rate). Safe from any task.
 /// Returns how many bytes there was room for; the rest is dropped.

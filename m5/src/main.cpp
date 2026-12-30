@@ -12,11 +12,13 @@
 #include "commands.h"
 #include "config.h"
 #include "dance.h"
+#include "end_of_speech.h"
 #include "net.h"
 #include "ota.h"
 #include "screen.h"
 #include "settings.h"
 #include "tts.h"
+#include "wake.h"
 
 namespace {
 
@@ -33,6 +35,12 @@ uint32_t headPressStarted = 0;     // when a hand was put on the head (0: not wa
 bool headSwiped = false;           // the touch turned out to be a swipe, not a resting hand
 bool headTalking = false;          // the recording was started by a hand on the head
 bool danceMic = false;             // the microphone is on for the dance, not for the app
+bool wakeMic = false;              // the microphone is on to hear 「スタックちゃん」, not for the app
+bool appThinking = false;          // the app is making a reply
+bool woken = false;                // this recording was started by a call
+EndOfSpeech endOfSpeech;           // of a woken recording
+bool spokenToTheEnd = false;       // endOfSpeech found the end
+uint32_t noticeUntil = 0;          // when the balloon's notice goes (0: none)
 
 void sendFrame(const int16_t* samples, size_t count) {
     // While dancing, what the microphone hears stays here.
@@ -40,6 +48,12 @@ void sendFrame(const int16_t* samples, size_t count) {
         dance::push(samples, count);
         return;
     }
+    // Nor does what it hears while it waits to be called.
+    if (wakeMic) {
+        wake::push(samples, count);
+        return;
+    }
+    if (woken && endOfSpeech.push(samples, count)) spokenToTheEnd = true;
     app_link::sendAudio(samples, count);
     commands::push(samples, count);
 }
@@ -86,16 +100,29 @@ void sendListenEnd(const commands::Result* heard) {
 
 void endDance(dance::End why);
 
-void startListening() {
+/// `called`: somebody said 「スタックちゃん」, rather than touching it or the app.
+void startListening(bool called = false) {
     // Without an app, a recording is for spoken commands only.
     if (!app_link::connected() && !commands::ready()) return;
     // Talking comes first: the dance ends.
     if (dance::active()) endDance(dance::End::Interrupted);
-    if (audio::isSpeaking() || audio::isListening() || listenEndDue) return;
-    audio::startListening();
+    if (audio::isSpeaking() || (audio::isListening() && !wakeMic) || listenEndDue) return;
+    if (wakeMic) {
+        // The microphone is on already: what comes from here on is the recording.
+        wakeMic = false;
+        wake::micStopped();
+        audio::limitListening();
+    } else {
+        audio::startListening();
+    }
     commands::start();
     recording = true;
+    woken = called;
+    endOfSpeech.reset();
+    spokenToTheEnd = false;
+    noticeUntil = 0;
     screen::setListening(true);
+    if (called) M5StackChan.showRgbColor(config::kWokenLed[0], config::kWokenLed[1], config::kWokenLed[2]);
     app_link::sendText("{\"type\":\"listen.start\"}");
 }
 
@@ -103,6 +130,8 @@ void startListening() {
 void recordingEnded() {
     recording = false;
     screen::setListening(false);
+    if (woken) actions::restoreLed();
+    woken = false;
     if (commands::busy()) {
         // listen.end waits for the spoken-command result (about 0.5 s), so that the app knows
         // whether the StackChan already did what was asked.
@@ -114,8 +143,8 @@ void recordingEnded() {
 }
 
 void stopListening() {
-    // The dance's microphone is not a recording (stopDanceMic()).
-    if (danceMic || !audio::isListening()) return;
+    // The dance's microphone and the call's are not recordings (stopDanceMic(), stopWakeMic()).
+    if (danceMic || wakeMic || !audio::isListening()) return;
     audio::stopListening();
     // Flush the frames still in the microphone before the end marker.
     audio::update(sendFrame, speechDone);
@@ -128,6 +157,15 @@ void stopDanceMic() {
     audio::stopListening();
     audio::update(sendFrame, speechDone);
     danceMic = false;
+}
+
+/// Stops listening for a call, for something else that needs the microphone.
+void stopWakeMic() {
+    if (!wakeMic) return;
+    audio::stopListening();
+    audio::update(sendFrame, speechDone);
+    wakeMic = false;
+    wake::micStopped();
 }
 
 void updateView();
@@ -146,6 +184,7 @@ void startDance() {
         commandSessionUntil = millis() + config::kCommandSessionMs;
         updateView();
     }
+    stopWakeMic();
     dance::start();
     app_link::sendText("{\"type\":\"dance.start\"}");
 }
@@ -173,6 +212,66 @@ void updateDance() {
     dance::update();
     dance::End why;
     if (dance::takeEnded(why)) endDance(why);
+}
+
+void listenFromTouch(bool called = false);
+
+/// Whether the microphone may wait for a call now: only when nothing else is going on.
+bool canBeCalled() {
+    return wake::ready() && wake::enabled() && view != View::Pairing && (app_link::connected() || commands::ready()) &&
+           !dance::active() && !recording && !listenEndDue && !audio::isSpeaking() && !appThinking &&
+           !ota::receiving() && !net::joining() && !restartAt;
+}
+
+void updateWake() {
+    if (wakeMic && !audio::isListening()) {  // a speech took the audio
+        wakeMic = false;
+        wake::micStopped();
+    }
+    if (!canBeCalled()) {
+        stopWakeMic();
+        return;
+    }
+    if (!wakeMic) {
+        if (audio::isListening()) return;
+        audio::startListening(0);
+        wakeMic = audio::isListening();
+        if (wakeMic) wake::micStarted();
+        return;
+    }
+    wake::Event e;
+    if (!wake::poll(e)) return;
+    log_i("wake: %s %.2f %s load=%d%%", e.woke ? "called" : "near", e.score, e.kana, e.load);
+    JsonDocument doc;
+    doc["type"] = "wake";
+    doc["woke"] = e.woke;
+    doc["score"] = roundf(e.score * 100) / 100;
+    doc["kana"] = e.kana;
+    doc["load"] = e.load;
+    String json;
+    serializeJson(doc, json);
+    app_link::sendText(json);
+    if (e.woke) listenFromTouch(true);
+}
+
+/// Tells the app whether being called is on; nothing if this StackChan cannot be called.
+void sendWakeState() {
+    if (!wake::ready()) return;
+    app_link::sendText(wake::enabled() ? "{\"type\":\"wake.state\",\"on\":true}" : "{\"type\":\"wake.state\",\"on\":false}");
+}
+
+/// Turns being called on or off, and says so on the face and to the app.
+void setWake(bool on) {
+    if (!wake::ready()) return;
+    wake::setEnabled(on);
+    sendWakeState();
+    if (dance::active() || recording || audio::isSpeaking() || view == View::Pairing) return;
+    if (!app_link::connected()) {
+        commandSessionUntil = millis() + config::kCommandSessionMs;
+        updateView();
+    }
+    screen::setBalloon(on ? "よびかけ: オン" : "よびかけ: オフ");
+    noticeUntil = millis() + config::kNoticeMs;
 }
 
 /// A spoken command the StackChan is sure of runs here; the app hears about it in listen.end.
@@ -232,6 +331,8 @@ void reportJoin(net::JoinResult result) {
 
 void takePhoto(const char* size) {
     // The shot stops the loop for about a second, which recording and playback cannot afford.
+    // Waiting for a call can: it goes on after the shot.
+    stopWakeMic();
     if (audio::isListening() || audio::isSpeaking()) {
         app_link::sendText("{\"type\":\"photo\",\"error\":\"busy\"}");
         return;
@@ -278,17 +379,22 @@ void handleCommand(const app_link::Command& c) {
     using app_link::CommandType;
     switch (c.type) {
         case CommandType::ClientReady:
+            appThinking = false;
+            sendWakeState();
             M5StackChan.Motion.goHome(300);
             break;
         case CommandType::ClientGone:
-            if (!danceMic) audio::stopListening();
+            appThinking = false;
+            if (!danceMic && !wakeMic) audio::stopListening();
             // A dance goes on without the app, on the face.
             if (dance::active()) commandSessionUntil = millis() + config::kCommandSessionMs;
             break;
         case CommandType::ListenStart: startListening(); break;
         case CommandType::ListenEnd: stopListening(); break;
         case CommandType::SpeakStart:
+            noticeUntil = 0;
             if (danceMic) stopDanceMic();  // the dance goes on after the speech
+            else if (wakeMic) stopWakeMic();
             else if (audio::isListening()) stopListening();
             screen::setBalloon(c.text);
             break;
@@ -303,10 +409,12 @@ void handleCommand(const app_link::Command& c) {
             break;
         }
         case CommandType::State:
+            appThinking = !strcmp(c.text, "thinking");
             // The dance owns the face and the balloon; after a speech the app's idle would clear
             // them.
             if (dance::active()) break;
-            screen::setThinking(!strcmp(c.text, "thinking"));
+            noticeUntil = 0;
+            screen::setThinking(appThinking);
             break;
         case CommandType::PhotoTake: takePhoto(c.text); break;
         case CommandType::WifiScan: net::startScan(); break;
@@ -333,6 +441,7 @@ void handleCommand(const app_link::Command& c) {
         }
         case CommandType::DanceStart: startDance(); break;
         case CommandType::DanceEnd: endDance(dance::End::Stopped); break;
+        case CommandType::WakeSet: setWake(c.x > 0); break;
         case CommandType::WifiForget:
             settings::clearHomeWifi();
             restartAt = millis() + config::kWifiRestartDelayMs;
@@ -340,8 +449,6 @@ void handleCommand(const app_link::Command& c) {
             break;
     }
 }
-
-void listenFromTouch();
 
 void handleTouch() {
     auto t = M5.Touch.getDetail();
@@ -362,23 +469,23 @@ void handleTouch() {
         }
     } else if (view == View::Face && dance::active()) {
         endDance(dance::End::Stopped);  // a tap on the screen stops the dance
-    } else if (view == View::Face && audio::isListening()) {
+    } else if (view == View::Face && recording) {
         stopListening();
     } else {
         listenFromTouch();
     }
 }
 
-/// A touch asks to be heard. On the face, it listens; without an app, on the setup screens, it
-/// shows the face and listens for a spoken command.
-void listenFromTouch() {
+/// A touch, or a call, asks to be heard. On the face, it listens; without an app, on the setup
+/// screens, it shows the face and listens for a spoken command.
+void listenFromTouch(bool called) {
     if (view == View::Pairing) return;
     if (view != View::Face) {
         if (!commands::ready()) return;
         commandSessionUntil = millis() + config::kCommandSessionMs;
         updateView();
     }
-    startListening();
+    startListening(called);
 }
 
 void handleBodyTouch() {
@@ -393,6 +500,8 @@ void handleBodyTouch() {
         if (dance::active()) endDance(dance::End::Stopped);
         else startDance();
     }
+    // Stroking it backward turns being called on and off.
+    if (gesture && !strcmp(gesture, "swipe_backward")) setWake(!wake::enabled());
     if (!gesture || !app_link::connected()) return;
     app_link::sendText(String("{\"type\":\"touch\",\"gesture\":\"") + gesture + "\"}");
 }
@@ -410,20 +519,20 @@ void handleHeadHold() {
         millis() - headPressStarted >= config::kHeadHoldMs) {
         headPressStarted = 0;  // once per touch
         listenFromTouch();
-        headTalking = audio::isListening();
+        headTalking = recording;
     }
     if (ts.wasReleased()) {
         headPressStarted = 0;
         if (headTalking) {
             headTalking = false;
-            if (audio::isListening()) stopListening();
+            if (recording) stopListening();
         }
     }
 }
 
 /// Now and then, look somewhere else, as a living thing would.
 void idleMotion() {
-    if (view != View::Face || dance::active() || audio::isSpeaking() || audio::isListening() || actions::moving())
+    if (view != View::Face || dance::active() || audio::isSpeaking() || recording || actions::moving())
         return;
     if (millis() - lastIdleLook < 8000 || int32_t(idleHoldUntil - millis()) > 0) return;
     lastIdleLook = millis();
@@ -456,6 +565,8 @@ void setup() {
     net::startMdns();
     logHeap("after mdns");
     tts::begin();
+    wake::begin();
+    logHeap("after wake");
 }
 
 void loop() {
@@ -484,13 +595,21 @@ void loop() {
     audio::update(sendFrame, speechDone);
     if (audio::isSpeaking()) screen::setMouth(audio::speechLevel());
     updateDance();
+    updateWake();
+    // Without an app, a recording that a call started ends here: nobody touches it.
+    if (spokenToTheEnd && !app_link::connected()) stopListening();
+    spokenToTheEnd = false;
+    if (noticeUntil && int32_t(millis() - noticeUntil) >= 0) {
+        noticeUntil = 0;
+        screen::setBalloon("");
+    }
 
     if (recording && !audio::isListening()) recordingEnded();
     commands::Result heard;
     if (commands::poll(heard)) handleHeard(heard);
     if (listenEndDue && int32_t(millis() - listenEndDue) >= 0) sendListenEnd(nullptr);
     // Without an app, the face stays while something is going on.
-    if (commandSessionUntil && (audio::isListening() || commands::busy() || actions::moving() || dance::active()))
+    if (commandSessionUntil && (recording || commands::busy() || actions::moving() || dance::active()))
         commandSessionUntil = max(commandSessionUntil, uint32_t(millis() + 2000));
     if (commandSessionUntil && !commandSession()) commandSessionUntil = 0;
 

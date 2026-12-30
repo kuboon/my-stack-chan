@@ -10,6 +10,10 @@ namespace actions {
 /// Runs a JSON array of calls (the decoder's output). Returns how many it ran.
 int run(const String& json);
 
+/// Shows the LED colour the last command set again (off if none did), after something else used
+/// the LEDs.
+void restoreLed();
+
 /// Plays the queued motion. Call from loop().
 void update();
 

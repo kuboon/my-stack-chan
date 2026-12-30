@@ -45,6 +45,9 @@ bool write(const uint8_t* data, size_t len, size_t index, size_t total);
 /// The upload is over. Empty on success (the next boot runs it); otherwise why not.
 String finish();
 
+/// Whether an image is coming in.
+bool receiving();
+
 /// The size the OTA slot can take.
 size_t maxSize();
 

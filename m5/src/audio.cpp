@@ -117,6 +117,11 @@ void startListening(uint32_t maxMs) {
 
 void stopListening() { listening = false; }
 
+void limitListening(uint32_t maxMs) {
+    listenStarted = millis();
+    listenMax = maxMs;
+}
+
 bool isListening() { return listening || recQueued > 0; }
 
 size_t pushSpeech(const uint8_t* data, size_t len) {

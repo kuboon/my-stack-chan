@@ -14,6 +14,10 @@ constexpr uint32_t kSampleRate = 16000;
 constexpr size_t kMicFrameSamples = 800;
 /// A hand that stays on the head this long is listened to, until the hand goes (not a tap).
 constexpr uint32_t kHeadHoldMs = 400;
+/// The LEDs while it listens because it was called (「スタックちゃん」).
+constexpr uint8_t kWokenLed[3] = {0, 90, 120};
+/// How long a notice such as "よびかけ: オン" stays in the balloon.
+constexpr uint32_t kNoticeMs = 3000;
 /// Longest a recording runs before it stops by itself.
 constexpr uint32_t kMaxListenMs = 15000;
 /// While dancing: how far ahead of a beat the beat tracker announces it, so that the head can
